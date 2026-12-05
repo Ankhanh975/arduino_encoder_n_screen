@@ -96,12 +96,11 @@ public:
     display.clearDisplay();
     display.setTextColor(SSD1306Display::WHITE, SSD1306Display::BLACK);
     if (editing) {
-      drawCenteredText("EDIT", 0);
+      drawCenteredText("EDIT", 2);
       drawCenteredText(
         selectedItem == 0 ? "DUMMY ROW 1" : "DUMMY ROW 2",
-        8
+        12
       );
-      drawCenteredText("VALUE", 16);
 
       char value[4];
       snprintf(
@@ -110,11 +109,11 @@ public:
         "%u",
         static_cast<unsigned int>(editValue)
       );
-      char valueAndRange[16];
-      snprintf(valueAndRange, sizeof(valueAndRange), "%s / 0-10", value);
+      char valueAndRange[20];
+      snprintf(valueAndRange, sizeof(valueAndRange), "VALUE: %s / 0-10", value);
       drawCenteredText(valueAndRange, 24);
     } else {
-      drawCenteredText("MENU", 0);
+      drawCenteredText("MENU", 2);
       char menuItem[14];
       snprintf(
         menuItem,
@@ -125,7 +124,7 @@ public:
         selectedItem == 1 ? '>' : ' ',
         static_cast<unsigned int>(values[1])
       );
-      drawCenteredText(menuItem, 16);
+      drawCenteredText(menuItem, 12);
 
       char exitItem[6];
       snprintf(
