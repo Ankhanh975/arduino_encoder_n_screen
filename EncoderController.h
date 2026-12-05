@@ -13,6 +13,7 @@ public:
   enum class ButtonEvent : uint8_t {
     None,
     ShortClick,
+    DoubleClick,
     LongClick
   };
 
@@ -31,6 +32,8 @@ public:
     stableButtonState = HIGH;
     lastDebounceTime = 0;
     longPressReported = false;
+    pendingShortClick = false;
+    secondClickCandidate = false;
     transitionCount = 0;
     lastDirection = 0;
     unresolvedSkippedTransition = false;
@@ -73,6 +76,13 @@ public:
     const unsigned long now = millis();
     ButtonEvent event = ButtonEvent::None;
 
+    if (pendingShortClick &&
+        now - pendingShortClickAt >= DOUBLE_CLICK_TIME) {
+      event = ButtonEvent::ShortClick;
+      pendingShortClick = false;
+      secondClickCandidate = false;
+    }
+
     if (reading != lastButtonReading) {
       lastDebounceTime = now;
     }
@@ -83,12 +93,22 @@ public:
       if (stableButtonState == LOW) {
         buttonPressStartedAt = now;
         longPressReported = false;
+        secondClickCandidate =
+          pendingShortClick &&
+          now - pendingShortClickAt < DOUBLE_CLICK_TIME;
       } else {
         if (!longPressReported) {
-          event = now - buttonPressStartedAt >= LONG_CLICK_TIME
-            ? ButtonEvent::LongClick
-            : ButtonEvent::ShortClick;
+          if (secondClickCandidate &&
+              pendingShortClick &&
+              now - pendingShortClickAt < DOUBLE_CLICK_TIME) {
+            event = ButtonEvent::DoubleClick;
+            pendingShortClick = false;
+          } else {
+            pendingShortClick = true;
+            pendingShortClickAt = now;
+          }
         }
+        secondClickCandidate = false;
         longPressReported = false;
       }
     }
@@ -97,6 +117,8 @@ public:
         !longPressReported &&
         now - buttonPressStartedAt >= LONG_CLICK_TIME) {
       event = ButtonEvent::LongClick;
+      pendingShortClick = false;
+      secondClickCandidate = false;
       longPressReported = true;
     }
 
@@ -110,6 +132,7 @@ public:
 
 private:
   static const unsigned long DEBOUNCE_TIME = 30;
+  static const unsigned long DOUBLE_CLICK_TIME = 300;
   static const unsigned long LONG_CLICK_TIME = 1000;
 
   int clkPin;
@@ -123,8 +146,11 @@ private:
   bool lastButtonReading = HIGH;
   bool stableButtonState = HIGH;
   bool longPressReported = false;
+  bool pendingShortClick = false;
+  bool secondClickCandidate = false;
   unsigned long lastDebounceTime = 0;
   unsigned long buttonPressStartedAt = 0;
+  unsigned long pendingShortClickAt = 0;
 
   void updateEncoderState() {
     const uint8_t currentState = readEncoderState();
@@ -154,8 +180,8 @@ private:
   }
 
   int consumeRotation() {
-    const int rotation = transitionCount / 2;
-    transitionCount -= rotation * 2;
+    const int rotation = transitionCount / 4;
+    transitionCount -= rotation * 4;
     return rotation;
   }
 

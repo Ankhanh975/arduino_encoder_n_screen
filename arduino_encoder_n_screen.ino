@@ -4,6 +4,7 @@
 #endif
 #include "BiDirectionalDShot/src/BiDirectionalDShot.h"
 #include "BiDirectionalDShot/src/BiDirectionalDShot.cpp"
+#include "ConfigureController.h"
 #include "DisplayController.h"
 #include "EncoderController.h"
 
@@ -19,6 +20,7 @@ const uint16_t MIN_DSHOT_THROTTLE = 250;
 const uint16_t MAX_DSHOT_THROTTLE = 2047;
 
 SSD1306Display display(Wire);
+ConfigureController configureController(display);
 
 // =========================
 // ESC controller
@@ -41,13 +43,30 @@ public:
       maxThrottle(maxThrottle) {}
 
   bool begin() {
-    if (!esc.begin() || !esc.setThrottle(0)) {
+    if (!esc.begin() || !startStartupSequence()) {
       return false;
     }
 
-    startupState = StartupState::WaitingToEnableTelemetry;
-    startupStateStartedAt = millis();
     return true;
+  }
+
+  bool lock() {
+    enabled = false;
+    if (!esc.setThrottle(0, true)) {
+      return false;
+    }
+
+    currentThrottleQ16 = 0;
+    currentThrottleCommand = 0;
+    startupState = StartupState::Locked;
+    return true;
+  }
+
+  bool unlock() {
+    if (startupState != StartupState::Locked) {
+      return false;
+    }
+    return startStartupSequence();
   }
 
   void setEnabled(bool enabled) {
@@ -59,6 +78,10 @@ public:
   }
 
   bool update() {
+    if (startupState == StartupState::Locked) {
+      return true;
+    }
+
     const unsigned long armingNow = millis();
     if (startupState == StartupState::WaitingToEnableTelemetry) {
       if (armingNow - startupStateStartedAt < ARMING_DELAY_MS) {
@@ -167,7 +190,8 @@ private:
     Idle,
     WaitingToEnableTelemetry,
     WaitingForTelemetryCommand,
-    Ready
+    Ready,
+    Locked
   };
 
   BiDirectionalDShot esc;
@@ -180,6 +204,18 @@ private:
   uint16_t currentThrottleCommand = 0;
   uint32_t lastRampUpdateMicros = 0;
   bool enabled = false;
+
+  bool startStartupSequence() {
+    if (!esc.setThrottle(0)) {
+      return false;
+    }
+
+    currentThrottleQ16 = 0;
+    currentThrottleCommand = 0;
+    startupState = StartupState::WaitingToEnableTelemetry;
+    startupStateStartedAt = millis();
+    return true;
+  }
 
   static const uint32_t Q16_ONE = 65536UL;
   static const unsigned long ARMING_DELAY_MS = 1500;
@@ -204,7 +240,11 @@ EscController escController(
   MIN_DSHOT_THROTTLE,
   MAX_DSHOT_THROTTLE
 );
-DisplayController displayController(display, Wire);
+DisplayController displayController(
+  display,
+  Wire,
+  configureController
+);
 
 #if defined(__AVR_ATmega328P__)
 ISR(PCINT2_vect) {
@@ -232,10 +272,6 @@ bool suppressNextButtonEvent = false;
 void stopWithError(const __FlashStringHelper *message) {
   displayController.showError(message);
   while (true) {}
-}
-
-int valueStep(int direction) {
-  return value < 32 || (direction < 0 && value == 32) ? 1 : 2;
 }
 
 void refreshDisplay() {
@@ -267,6 +303,7 @@ void wakeDisplay() {
 void setup() {
   value = 22;
   enabled = false;
+  configureController.begin();
 
   Wire.begin();
   Wire.setClock(400000);
@@ -303,10 +340,18 @@ void loop() {
   const int rotation = encoder.readRotation();
   bool refreshNeeded = false;
 
-  if (locked && rotation > 0 && encoder.isButtonHeld()) {
-    value += valueStep(1);
+  if (configureController.active()) {
+    if (rotation != 0) {
+      registerInput();
+      refreshNeeded = configureController.rotate(rotation);
+    }
+  } else if (locked && rotation > 0 && encoder.isButtonHeld()) {
+    value += 2;
     value = constrain(value, 0, 100);
     escController.setValue(value);
+    if (!escController.unlock()) {
+      stopWithError(F("Failed to restart DShot ESC control."));
+    }
     locked = false;
     suppressNextButtonEvent = true;
     registerInput();
@@ -316,7 +361,7 @@ void loop() {
     int remainingRotation = rotation;
     while (remainingRotation != 0) {
       const int direction = remainingRotation > 0 ? 1 : -1;
-      value += direction * valueStep(direction);
+      value += direction * 2;
       value = constrain(value, 0, 100);
       remainingRotation -= direction;
     }
@@ -334,14 +379,29 @@ void loop() {
 
     if (suppressNextButtonEvent) {
       suppressNextButtonEvent = false;
+    } else if (configureController.active()) {
+      if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
+        configureController.click();
+        refreshNeeded = true;
+      }
     } else if (locked) {
       refreshNeeded = true;
+    } else if (
+      buttonEvent == EncoderController::ButtonEvent::DoubleClick &&
+      !enabled &&
+      !displayAsleep
+    ) {
+      configureController.enter();
+      registerInput();
+      refreshNeeded = true;
     } else if (buttonEvent == EncoderController::ButtonEvent::LongClick) {
+      if (!escController.lock()) {
+        stopWithError(F("Failed to stop DShot ESC control."));
+      }
       locked = true;
       enabled = false;
       value = 22;
       escController.setValue(value);
-      escController.setEnabled(false);
     } else if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
       enabled = !enabled;
       if (!enabled) {
@@ -376,6 +436,14 @@ void loop() {
       !encoder.isButtonHeld() &&
       !displayAsleep &&
       millis() - lastInputTime >= DISPLAY_SLEEP_TIMEOUT) {
+    configureController.leave();
+    if (!locked) {
+      if (!escController.lock()) {
+        stopWithError(F("Failed to stop DShot ESC control."));
+      }
+      locked = true;
+    }
+    refreshDisplay();
     displayController.sleep();
     displayAsleep = true;
   }

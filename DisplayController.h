@@ -4,13 +4,19 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <string.h>
+#include "ConfigureController.h"
 #include "SSD1306Display.h"
 
 class DisplayController {
 public:
-  DisplayController(SSD1306Display &display, TwoWire &wire)
+  DisplayController(
+    SSD1306Display &display,
+    TwoWire &wire,
+    ConfigureController &configureController
+  )
     : display(display),
-      wire(wire) {}
+      wire(wire),
+      configureController(configureController) {}
 
   bool begin() {
     initialized = initializeDisplay();
@@ -107,6 +113,7 @@ private:
 
   SSD1306Display &display;
   TwoWire &wire;
+  ConfigureController &configureController;
   int value = 14;
   bool enabled = false;
   bool telemetryAvailable = false;
@@ -120,6 +127,7 @@ private:
   bool sleeping = false;
   bool hasRenderedFrame = false;
   bool lastFrameLocked = false;
+  bool lastFrameConfigureMode = false;
   uint8_t lastRpmRows = 0;
   char lastTemperature[6] = {};
   char lastCurrent[7] = {};
@@ -135,6 +143,7 @@ private:
     }
 
     hasRenderedFrame = false;
+    configureController.invalidate();
     display.setRotation(1);
     display.setTextColor(SSD1306Display::WHITE, SSD1306Display::BLACK);
     return checkConnection();
@@ -285,6 +294,14 @@ private:
       drawLockScreen();
       return;
     }
+    if (configureController.active()) {
+      if (configureController.draw()) {
+        hasRenderedFrame = true;
+        lastFrameLocked = false;
+        lastFrameConfigureMode = true;
+      }
+      return;
+    }
 
     char temperature[6];
     char current[7];
@@ -367,6 +384,7 @@ private:
 
     if (hasRenderedFrame &&
         !lastFrameLocked &&
+        !lastFrameConfigureMode &&
         strcmp(temperature, lastTemperature) == 0 &&
         strcmp(current, lastCurrent) == 0 &&
         strcmp(voltage, lastVoltage) == 0 &&
@@ -376,9 +394,9 @@ private:
       return;
     }
 
-    if (!hasRenderedFrame || lastFrameLocked) {
+    if (!hasRenderedFrame || lastFrameLocked || lastFrameConfigureMode) {
       display.clearDisplay();
-      drawCenteredText("THR", 1, 0);
+      drawCenteredText("DUTY", 1, 0);
       drawTextRow(throttle, 8);
       drawCenteredText("RPM", 1, 24);
       int16_t rpmY = 32;
@@ -463,11 +481,20 @@ private:
     lastRpmRows = rpmRows;
     hasRenderedFrame = true;
     lastFrameLocked = false;
+    lastFrameConfigureMode = false;
   }
 
   void drawLockScreen() {
     if (hasRenderedFrame && lastFrameLocked) {
       return;
+    }
+
+    char lockVoltage[sizeof(lastVoltage)];
+    strcpy(lockVoltage, lastVoltage[0] == '\0' ? "--V" : lastVoltage);
+    const size_t voltageLength = strlen(lockVoltage);
+    if (voltageLength > 0 &&
+        lockVoltage[voltageLength - 1] == 'V') {
+      lockVoltage[voltageLength - 1] = '\0';
     }
 
     display.clearDisplay();
@@ -481,6 +508,8 @@ private:
     drawCenteredText("TO", 1, 64);
     drawCenteredText("UN", 1, 72);
     drawCenteredText("LOCK", 1, 80);
+    drawCenteredText("VOLT", 1, 88);
+    drawCenteredText(lockVoltage, 1, 96);
 
     if (!display.display()) {
       return;
@@ -488,6 +517,7 @@ private:
 
     hasRenderedFrame = true;
     lastFrameLocked = true;
+    lastFrameConfigureMode = false;
   }
 
   uint8_t wrappedLineCount(const char *text) {

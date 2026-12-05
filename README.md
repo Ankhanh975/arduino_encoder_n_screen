@@ -5,13 +5,15 @@ This project is a small Arduino sketch for controlling an electronic speed contr
 ## Features
 
 - Rotary encoder-based throttle control from 0 to 100
+- Double-click the button while the fan is off and the display is awake to enter Configure mode. Rotate to select Dummy row 1, Dummy row 2, or Exit; click a dummy row, rotate to adjust its value from 0 to 10, then click to save it to EEPROM and return to the menu. Select Exit and click to return to the dashboard.
 - Encoder rotation decoded with pin-change interrupts on Nano pins 2 and 4; skipped intermediate states are inferred from rotation direction, and queued detents are applied before one display refresh
 - Short button click toggles the ESC on/off; a long click locks the fan and turns it off
-- Unlock requires holding the button while turning the encoder clockwise once; the OLED prompts “HOLD AND TURN CLOCKWISE TO UNLOCK” without playing an ESC beep
+- Unlock requires holding the button while turning the encoder clockwise once; the OLED prompts “HOLD AND TURN CLOCKWISE TO UNLOCK” and keeps the last displayed voltage visible without playing an ESC beep
 - Bidirectional DShot 300 ESC control using the tested ATmega328P driver on pin D8
 - DShot throttle starts at 198 when enabled, then ramps linearly in both directions at 60 Hz; reaching full throttle takes about 2.1 seconds from the starting command
 - OLED dashboard in the existing portrait orientation, showing throttle, ESC temperature, current, voltage, and electrical RPM; long values wrap to a second line
-- After 60 seconds of inactivity with the fan off, only the OLED turns off; DShot continues communicating at 500 Hz while encoder or button activity wakes the display
+- Lock mode sends the ESC a DShot stop command; unlocking reruns the boot arming and extended-telemetry sequence
+- After 60 seconds of inactivity with the fan off, the controller automatically locks and the OLED turns off; DShot stop frames continue at 500 Hz while encoder or button activity wakes the display
 - DShot startup sequence for safe arming and extended telemetry enablement
 - ESC arming runs without blocking encoder/button input; throttle requests are applied after arming completes
 - ESC telemetry is requested on runtime DShot frames at 500 Hz and read continuously; the OLED dashboard refreshes at up to 60 fps
@@ -56,14 +58,14 @@ Install these libraries in the Arduino IDE or PlatformIO environment:
 
 1. Upload the sketch to the Arduino Nano.
 2. Power the ESC and display.
-3. Rotate the encoder to adjust the throttle value in 1% steps below 20% and 2% steps from 20% upward.
+3. Rotate the encoder to adjust the throttle value in 2% steps.
 4. Short-click the encoder button to enable/disable throttle output.
-5. Long-click to lock the fan; this turns it off. To unlock, hold the button and turn the encoder clockwise once. This increases the stored throttle by one step and leaves the fan off without playing a beep. The display still sleeps after 60 seconds of inactivity while locked; a button click wakes it.
+5. Long-click to lock the fan; this sends the ESC a stop command. The lock screen continues showing the last displayed voltage. After 60 seconds of inactivity with the fan off, the controller automatically locks and the display sleeps. A button click wakes the display; hold the button and turn the encoder clockwise once to unlock. This increases the stored throttle by one step, reruns the boot arming and extended-telemetry sequence, and leaves the fan off without playing a beep.
 6. The OLED displays the throttle setting, enabled state, temperature, current, voltage, and eRPM when unlocked.
 
 ## Notes
 
-- The ESC startup routine sends DShot stop, then requests extended telemetry before normal operation. Runtime throttle and stop frames continue requesting telemetry; eRPM is calculated from the reported electrical period. `DISPLAY_REFRESH_INTERVAL_US` only sets the OLED refresh interval, not the DShot telemetry request rate.
+- The ESC startup routine sends DShot stop, then requests extended telemetry before normal operation. Lock mode sends DShot stop frames at 500 Hz; unlocking repeats the startup sequence. Runtime throttle and stop frames continue requesting telemetry; eRPM is calculated from the reported electrical period. `DISPLAY_REFRESH_INTERVAL_US` only sets the OLED refresh interval, not the DShot telemetry request rate.
 - Fatal ESC startup or throttle-update errors are shown on the OLED; the sketch does not log to Serial.
 - The throttle is constrained to a range of 0 to 100 and is only sent to the ESC when enabled.
 - Display sleep turns off only the OLED after a timeout to reduce burn-in; the MCU remains awake and DShot communication continues at 500 Hz.
@@ -72,6 +74,7 @@ Install these libraries in the Arduino IDE or PlatformIO environment:
 ## File structure
 
 - `arduino_encoder_n_screen.ino` — main application sketch and DShot driver integration
+- `ConfigureController.h` — Configure menu input, EEPROM-backed values, and menu display
 - `DisplayController.h` — OLED display initialization and rendering
 - `EncoderController.h` — rotary encoder and button input logic
 - `BiDirectionalDShot/` — tested DShot driver source and license
