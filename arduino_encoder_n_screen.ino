@@ -51,8 +51,12 @@ public:
   }
 
   bool lock() {
+    if (startupState == StartupState::Locked) {
+      return true;
+    }
+
     enabled = false;
-    if (!esc.setThrottle(0, true)) {
+    if (!esc.stopTransmission()) {
       return false;
     }
 
@@ -64,6 +68,9 @@ public:
 
   bool unlock() {
     if (startupState != StartupState::Locked) {
+      return false;
+    }
+    if (!esc.resumeTransmission()) {
       return false;
     }
     return startStartupSequence();

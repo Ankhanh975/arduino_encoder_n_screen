@@ -15,6 +15,7 @@ const uint8_t captureBufferSize = 20;
 volatile uint16_t frame;
 volatile uint32_t capturedResponse;
 volatile bool responseAvailable;
+volatile bool transmissionStopRequested;
 volatile uint8_t capturedDecodedBitCount;
 volatile uint8_t capturedEdgeCount;
 volatile uint16_t capturedEdgeTicks[captureBufferSize];
@@ -232,6 +233,11 @@ ISR(TIMER2_COMPA_vect) {
   if(invertedSignal) {
     processTelemetryResponse();
   }
+  if(transmissionStopRequested) {
+    transmissionStopRequested = false;
+    TIMSK2 &= ~_BV(OCIE2A);
+    TCCR2B = 0;
+  }
 }
 
 BiDirectionalDShot::BiDirectionalDShot(
@@ -285,6 +291,32 @@ bool BiDirectionalDShot::setThrottle(
   ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
     frame = buildFrame(value, telemetryRequest, invertedSignal);
   }
+  return true;
+}
+
+bool BiDirectionalDShot::stopTransmission() {
+  if(!_begun) {
+    return false;
+  }
+
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    frame = buildFrame(0, false, invertedSignal);
+    transmissionStopRequested = true;
+  }
+  return true;
+}
+
+bool BiDirectionalDShot::resumeTransmission() {
+  if(!_begun) {
+    return false;
+  }
+
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    frame = buildFrame(0, false, invertedSignal);
+    transmissionStopRequested = false;
+    responseAvailable = false;
+  }
+  setupTimer(updateRate);
   return true;
 }
 
