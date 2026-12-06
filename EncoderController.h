@@ -32,7 +32,7 @@ public:
     stableButtonState = HIGH;
     lastDebounceTime = 0;
     longPressReported = false;
-    pendingShortClick = false;
+    firstClickAvailable = false;
     secondClickCandidate = false;
     transitionCount = 0;
     lastDirection = 0;
@@ -76,10 +76,9 @@ public:
     const unsigned long now = millis();
     ButtonEvent event = ButtonEvent::None;
 
-    if (pendingShortClick &&
-        now - pendingShortClickAt >= DOUBLE_CLICK_TIME) {
-      event = ButtonEvent::ShortClick;
-      pendingShortClick = false;
+    if (firstClickAvailable &&
+        now - firstClickAt >= DOUBLE_CLICK_TIME) {
+      firstClickAvailable = false;
       secondClickCandidate = false;
     }
 
@@ -94,18 +93,19 @@ public:
         buttonPressStartedAt = now;
         longPressReported = false;
         secondClickCandidate =
-          pendingShortClick &&
-          now - pendingShortClickAt < DOUBLE_CLICK_TIME;
+          firstClickAvailable &&
+          now - firstClickAt < DOUBLE_CLICK_TIME;
       } else {
         if (!longPressReported) {
           if (secondClickCandidate &&
-              pendingShortClick &&
-              now - pendingShortClickAt < DOUBLE_CLICK_TIME) {
+              firstClickAvailable &&
+              now - firstClickAt < DOUBLE_CLICK_TIME) {
             event = ButtonEvent::DoubleClick;
-            pendingShortClick = false;
+            firstClickAvailable = false;
           } else {
-            pendingShortClick = true;
-            pendingShortClickAt = now;
+            event = ButtonEvent::ShortClick;
+            firstClickAvailable = true;
+            firstClickAt = now;
           }
         }
         secondClickCandidate = false;
@@ -117,7 +117,7 @@ public:
         !longPressReported &&
         now - buttonPressStartedAt >= LONG_CLICK_TIME) {
       event = ButtonEvent::LongClick;
-      pendingShortClick = false;
+      firstClickAvailable = false;
       secondClickCandidate = false;
       longPressReported = true;
     }
@@ -146,11 +146,11 @@ private:
   bool lastButtonReading = HIGH;
   bool stableButtonState = HIGH;
   bool longPressReported = false;
-  bool pendingShortClick = false;
+  bool firstClickAvailable = false;
   bool secondClickCandidate = false;
   unsigned long lastDebounceTime = 0;
   unsigned long buttonPressStartedAt = 0;
-  unsigned long pendingShortClickAt = 0;
+  unsigned long firstClickAt = 0;
 
   void updateEncoderState() {
     const uint8_t currentState = readEncoderState();

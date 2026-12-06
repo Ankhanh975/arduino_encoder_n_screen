@@ -51,7 +51,7 @@ public:
       ? MAX_SETTING_VALUE
       : MENU_ITEM_COUNT - 1;
     const int current = editing ? editValue : selectedItem;
-    const int step = editing ? detents * 2 : detents;
+    const int step = editing ? detents * 2 : -detents;
     const int next = constrain(current + step, 0, limit);
     if (next == current) {
       return false;
@@ -96,44 +96,43 @@ public:
     display.clearDisplay();
     display.setTextColor(SSD1306Display::WHITE, SSD1306Display::BLACK);
     if (editing) {
-      drawCenteredText("EDIT", 2);
-      drawCenteredText(
-        selectedItem == 0 ? "DUMMY ROW 1" : "DUMMY ROW 2",
-        12
-      );
+      drawCenteredText("EDIT", 6);
+      drawCenteredText("DUMMY", 26);
+      drawCenteredText(selectedItem == 0 ? "ROW 1" : "ROW 2", 38);
+      drawCenteredText("VALUE", 62);
 
-      char value[4];
+      char valueAndMaximum[6];
       snprintf(
-        value,
-        sizeof(value),
-        "%u",
+        valueAndMaximum,
+        sizeof(valueAndMaximum),
+        "%u/10",
         static_cast<unsigned int>(editValue)
       );
-      char valueAndRange[20];
-      snprintf(valueAndRange, sizeof(valueAndRange), "VALUE: %s / 0-10", value);
-      drawCenteredText(valueAndRange, 24);
+      drawCenteredText(valueAndMaximum, 74);
     } else {
-      drawCenteredText("MENU", 2);
-      char menuItem[14];
+      drawCenteredText("MENU", 6);
+      drawCenteredText("ROW 1", 28);
+      char firstValue[5];
       snprintf(
-        menuItem,
-        sizeof(menuItem),
-        "%c1:%u  %c2:%u",
+        firstValue,
+        sizeof(firstValue),
+        "%c%u",
         selectedItem == 0 ? '>' : ' ',
-        static_cast<unsigned int>(values[0]),
+        static_cast<unsigned int>(values[0])
+      );
+      drawCenteredText(firstValue, 40);
+
+      drawCenteredText("ROW 2", 62);
+      char secondValue[5];
+      snprintf(
+        secondValue,
+        sizeof(secondValue),
+        "%c%u",
         selectedItem == 1 ? '>' : ' ',
         static_cast<unsigned int>(values[1])
       );
-      drawCenteredText(menuItem, 12);
-
-      char exitItem[6];
-      snprintf(
-        exitItem,
-        sizeof(exitItem),
-        "%cEXIT",
-        selectedItem == EXIT_ITEM ? '>' : ' '
-      );
-      drawCenteredText(exitItem, 24);
+      drawCenteredText(secondValue, 74);
+      drawCenteredText(selectedItem == EXIT_ITEM ? ">EXIT" : "EXIT", 98);
     }
 
     if (!display.display()) {

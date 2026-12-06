@@ -43,37 +43,13 @@ public:
       maxThrottle(maxThrottle) {}
 
   bool begin() {
-    if (!esc.begin() || !startStartupSequence()) {
+    if (!esc.begin() || !esc.setThrottle(0)) {
       return false;
     }
 
+    startupState = StartupState::WaitingToEnableTelemetry;
+    startupStateStartedAt = millis();
     return true;
-  }
-
-  bool lock() {
-    if (startupState == StartupState::Locked) {
-      return true;
-    }
-
-    enabled = false;
-    if (!esc.stopTransmission()) {
-      return false;
-    }
-
-    currentThrottleQ16 = 0;
-    currentThrottleCommand = 0;
-    startupState = StartupState::Locked;
-    return true;
-  }
-
-  bool unlock() {
-    if (startupState != StartupState::Locked) {
-      return false;
-    }
-    if (!esc.resumeTransmission()) {
-      return false;
-    }
-    return startStartupSequence();
   }
 
   void setEnabled(bool enabled) {
@@ -85,10 +61,6 @@ public:
   }
 
   bool update() {
-    if (startupState == StartupState::Locked) {
-      return true;
-    }
-
     const unsigned long armingNow = millis();
     if (startupState == StartupState::WaitingToEnableTelemetry) {
       if (armingNow - startupStateStartedAt < ARMING_DELAY_MS) {
@@ -197,8 +169,7 @@ private:
     Idle,
     WaitingToEnableTelemetry,
     WaitingForTelemetryCommand,
-    Ready,
-    Locked
+    Ready
   };
 
   BiDirectionalDShot esc;
@@ -211,18 +182,6 @@ private:
   uint16_t currentThrottleCommand = 0;
   uint32_t lastRampUpdateMicros = 0;
   bool enabled = false;
-
-  bool startStartupSequence() {
-    if (!esc.setThrottle(0)) {
-      return false;
-    }
-
-    currentThrottleQ16 = 0;
-    currentThrottleCommand = 0;
-    startupState = StartupState::WaitingToEnableTelemetry;
-    startupStateStartedAt = millis();
-    return true;
-  }
 
   static const uint32_t Q16_ONE = 65536UL;
   static const unsigned long ARMING_DELAY_MS = 1500;
@@ -356,9 +315,6 @@ void loop() {
     value += 2;
     value = constrain(value, 0, 100);
     escController.setValue(value);
-    if (!escController.unlock()) {
-      stopWithError(F("Failed to restart DShot ESC control."));
-    }
     locked = false;
     suppressNextButtonEvent = true;
     registerInput();
@@ -395,20 +351,17 @@ void loop() {
       refreshNeeded = true;
     } else if (
       buttonEvent == EncoderController::ButtonEvent::DoubleClick &&
-      !enabled &&
       !displayAsleep
     ) {
       configureController.enter();
       registerInput();
       refreshNeeded = true;
     } else if (buttonEvent == EncoderController::ButtonEvent::LongClick) {
-      if (!escController.lock()) {
-        stopWithError(F("Failed to stop DShot ESC control."));
-      }
       locked = true;
       enabled = false;
       value = 22;
       escController.setValue(value);
+      escController.setEnabled(false);
     } else if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
       enabled = !enabled;
       if (!enabled) {
@@ -444,12 +397,7 @@ void loop() {
       !displayAsleep &&
       millis() - lastInputTime >= DISPLAY_SLEEP_TIMEOUT) {
     configureController.leave();
-    if (!locked) {
-      if (!escController.lock()) {
-        stopWithError(F("Failed to stop DShot ESC control."));
-      }
-      locked = true;
-    }
+    locked = true;
     refreshDisplay();
     displayController.sleep();
     displayAsleep = true;
