@@ -1,12 +1,14 @@
 #include <Wire.h>
 #if defined(__AVR_ATmega328P__)
 #include <avr/interrupt.h>
+#include <avr/sleep.h>
 #endif
 #include "BiDirectionalDShot/src/BiDirectionalDShot.h"
 #include "BiDirectionalDShot/src/BiDirectionalDShot.cpp"
 #include "ConfigureController.h"
 #include "DisplayController.h"
 #include "EncoderController.h"
+#include "EscController.h"
 
 // =========================
 // Hardware configuration
@@ -21,216 +23,6 @@ const uint16_t MAX_DSHOT_THROTTLE = 2047;
 
 SSD1306Display display(Wire);
 ConfigureController configureController(display);
-
-// =========================
-// ESC controller
-// =========================
-
-class EscController {
-public:
-  EscController(
-    int pin,
-    uint16_t minThrottle,
-    uint16_t maxThrottle
-  )
-    : esc(
-        pin,
-        true,
-        BiDirectionalDShot::Rate::Hz500,
-        true
-      ),
-      minThrottle(minThrottle),
-      maxThrottle(maxThrottle) {}
-
-  bool begin() {
-    if (!esc.begin() || !esc.setThrottle(0)) {
-      return false;
-    }
-
-    startupState = StartupState::WaitingToEnableTelemetry;
-    startupStateStartedAt = millis();
-    return true;
-  }
-
-  void resumeCommunication() {
-    digitalWrite(ESC_PIN, LOW);
-    pinMode(ESC_PIN, INPUT);
-    startupState = StartupState::WaitingToReconnect;
-    startupStateStartedAt = millis();
-  }
-
-  void stopCommunication() {
-    esc.end();
-    startupState = StartupState::Idle;
-  }
-
-  void setEnabled(bool enabled) {
-    this->enabled = enabled;
-  }
-
-  void setValue(int value) {
-    this->value = constrain(value, 0, 100);
-  }
-
-  bool update() {
-    if (startupState == StartupState::Idle) {
-      return true;
-    }
-
-    const unsigned long armingNow = millis();
-    if (startupState == StartupState::WaitingToReconnect) {
-      if (armingNow - startupStateStartedAt < ESC_RECONNECT_DELAY_MS) {
-        return true;
-      }
-
-      if (!esc.begin() || !esc.setThrottle(0)) {
-        esc.end();
-        return false;
-      }
-
-      startupState = StartupState::WaitingToEnableTelemetry;
-      startupStateStartedAt = armingNow;
-      currentThrottleQ16 = 0;
-      currentThrottleCommand = 0;
-      lastRampUpdateMicros = micros();
-      return true;
-    }
-
-    if (startupState == StartupState::WaitingToEnableTelemetry) {
-      if (armingNow - startupStateStartedAt < ARMING_DELAY_MS) {
-        return true;
-      }
-
-      if (!esc.sendCommand(13, true)) {
-        return false;
-      }
-      startupState = StartupState::WaitingForTelemetryCommand;
-      startupStateStartedAt = armingNow;
-      return true;
-    }
-
-    if (startupState == StartupState::WaitingForTelemetryCommand) {
-      if (armingNow - startupStateStartedAt < TELEMETRY_COMMAND_DURATION_MS) {
-        return true;
-      }
-
-      if (!esc.setThrottle(0, true)) {
-        return false;
-      }
-
-      currentThrottleQ16 = 0;
-      currentThrottleCommand = 0;
-      lastRampUpdateMicros = micros();
-      startupState = StartupState::Ready;
-      return true;
-    }
-
-    if (startupState != StartupState::Ready) {
-      return false;
-    }
-
-    const uint16_t targetThrottle = enabled
-      ? map(value, 0, 100, minThrottle, maxThrottle)
-      : 0;
-    const uint32_t targetThrottleQ16 =
-      static_cast<uint32_t>(targetThrottle) * Q16_ONE;
-    const uint32_t now = micros();
-    const uint32_t elapsed = now - lastRampUpdateMicros;
-
-    if (elapsed < RAMP_UPDATE_INTERVAL_US) {
-      return true;
-    }
-
-    const uint32_t elapsedSteps = elapsed / RAMP_UPDATE_INTERVAL_US;
-    lastRampUpdateMicros += elapsedSteps * RAMP_UPDATE_INTERVAL_US;
-
-    if (enabled &&
-        currentThrottleQ16 < DSHOT_MIN_VALID_THROTTLE_Q16) {
-      currentThrottleQ16 = DSHOT_MIN_VALID_THROTTLE_Q16;
-      if (!esc.setThrottle(MIN_DSHOT_THROTTLE, true)) {
-        return false;
-      }
-
-      currentThrottleCommand = MIN_DSHOT_THROTTLE;
-      return true;
-    }
-
-    const uint32_t remaining = currentThrottleQ16 > targetThrottleQ16
-      ? currentThrottleQ16 - targetThrottleQ16
-      : targetThrottleQ16 - currentThrottleQ16;
-    uint32_t stepsToTarget =
-      (remaining + RAMP_STEP_Q16 - 1) / RAMP_STEP_Q16;
-    const uint32_t steps = min(elapsedSteps, stepsToTarget);
-    const uint32_t movement = RAMP_STEP_Q16 * steps;
-
-    if (currentThrottleQ16 < targetThrottleQ16) {
-      currentThrottleQ16 =
-        movement >= remaining
-          ? targetThrottleQ16
-          : currentThrottleQ16 + movement;
-    } else if (currentThrottleQ16 > targetThrottleQ16) {
-      currentThrottleQ16 =
-        movement >= remaining
-          ? targetThrottleQ16
-          : currentThrottleQ16 - movement;
-    }
-
-    const uint16_t nextThrottleCommand =
-      currentThrottleQ16 < DSHOT_MIN_VALID_THROTTLE_Q16
-        ? 0
-        : currentThrottleQ16 / Q16_ONE;
-    if (nextThrottleCommand == currentThrottleCommand) {
-      return true;
-    }
-
-    if (!esc.setThrottle(nextThrottleCommand, true)) {
-      return false;
-    }
-
-    currentThrottleCommand = nextThrottleCommand;
-    return true;
-  }
-
-  bool readTelemetry(BiDirectionalDShot::Telemetry &telemetry) {
-    if (startupState != StartupState::Ready) {
-      return false;
-    }
-    return esc.readTelemetry(telemetry);
-  }
-
-private:
-  enum class StartupState : uint8_t {
-    Idle,
-    WaitingToReconnect,
-    WaitingToEnableTelemetry,
-    WaitingForTelemetryCommand,
-    Ready
-  };
-
-  BiDirectionalDShot esc;
-  uint16_t minThrottle;
-  uint16_t maxThrottle;
-  StartupState startupState = StartupState::Idle;
-  unsigned long startupStateStartedAt = 0;
-  int value = 22;
-  uint32_t currentThrottleQ16 = 0;
-  uint16_t currentThrottleCommand = 0;
-  uint32_t lastRampUpdateMicros = 0;
-  bool enabled = false;
-
-  static const uint32_t Q16_ONE = 65536UL;
-  static const unsigned long ESC_RECONNECT_DELAY_MS = 2000;
-  static const unsigned long ARMING_DELAY_MS = 1500;
-  static const unsigned long TELEMETRY_COMMAND_DURATION_MS = 24;
-  static const uint32_t RAMP_UPDATE_INTERVAL_US = 16667UL;
-  static const uint32_t RAMP_STEPS_FULL_SCALE = 7UL * 60UL / 3UL;
-  static const uint32_t RAMP_STEP_Q16 =
-    (static_cast<uint32_t>(MAX_DSHOT_THROTTLE) * Q16_ONE +
-     RAMP_STEPS_FULL_SCALE / 2) /
-    RAMP_STEPS_FULL_SCALE;
-  static const uint32_t DSHOT_MIN_VALID_THROTTLE_Q16 =
-    static_cast<uint32_t>(MIN_DSHOT_THROTTLE) * Q16_ONE;
-};
 
 // =========================
 // Application
@@ -302,6 +94,33 @@ void wakeDisplay() {
   }
 }
 
+void sleepDisplay() {
+  if (!displayAsleep) {
+    displayController.sleep();
+    displayAsleep = true;
+  }
+}
+
+void sleepWhileLocked() {
+#if defined(__AVR_ATmega328P__)
+  if (!locked || !encoder.enableButtonWakeOnly()) {
+    return;
+  }
+
+  set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+  cli();
+  if (locked && digitalRead(SW_PIN) == HIGH) {
+    sleep_enable();
+    sei();
+    sleep_cpu();
+    sleep_disable();
+  } else {
+    sei();
+  }
+  encoder.resumeRotationInterrupts();
+#endif
+}
+
 void setup() {
   value = 22;
   enabled = false;
@@ -353,6 +172,7 @@ void loop() {
     value = constrain(value, 0, 100);
     escController.setValue(value);
     locked = false;
+    wakeDisplay();
     suppressNextButtonEvent = true;
     registerInput();
     refreshNeeded = true;
@@ -373,7 +193,9 @@ void loop() {
     const bool wasAsleep = displayAsleep;
     registerInput();
 
-    if (wasAsleep) {
+    if (wasAsleep &&
+        !locked &&
+        buttonEvent != EncoderController::ButtonEvent::LongClick) {
       wakeDisplay();
     }
 
@@ -404,6 +226,7 @@ void loop() {
       escController.setValue(value);
       escController.setEnabled(false);
       escController.stopCommunication();
+      sleepDisplay();
     } else if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
       enabled = !enabled;
       if (!enabled) {
@@ -442,7 +265,10 @@ void loop() {
     locked = true;
     escController.stopCommunication();
     refreshDisplay();
-    displayController.sleep();
-    displayAsleep = true;
+    sleepDisplay();
+  }
+
+  if (locked && digitalRead(SW_PIN) == HIGH) {
+    sleepWhileLocked();
   }
 }

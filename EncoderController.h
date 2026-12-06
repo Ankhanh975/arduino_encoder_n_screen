@@ -71,6 +71,39 @@ public:
     updateEncoderState();
   }
 
+  bool enableButtonWakeOnly() {
+#if defined(__AVR_ATmega328P__)
+    if (!interruptMode) {
+      return false;
+    }
+
+    ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+      PCMSK2 = _BV(switchPin);
+      PCIFR |= _BV(PCIF2);
+      PCICR |= _BV(PCIE2);
+    }
+    return true;
+#else
+    return false;
+#endif
+  }
+
+  void resumeRotationInterrupts() {
+#if defined(__AVR_ATmega328P__)
+    if (interruptMode) {
+      ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+        lastEncoderState = readEncoderState();
+        transitionCount = 0;
+        lastDirection = 0;
+        unresolvedSkippedTransition = false;
+        PCMSK2 = _BV(clkPin) | _BV(dtPin) | _BV(switchPin);
+        PCIFR |= _BV(PCIF2);
+        PCICR |= _BV(PCIE2);
+      }
+    }
+#endif
+  }
+
   ButtonEvent readButtonEvent() {
     const bool reading = digitalRead(switchPin);
     const unsigned long now = millis();

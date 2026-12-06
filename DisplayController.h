@@ -489,27 +489,15 @@ private:
       return;
     }
 
-    char lockVoltage[sizeof(lastVoltage)];
-    strcpy(lockVoltage, lastVoltage[0] == '\0' ? "--V" : lastVoltage);
-    const size_t voltageLength = strlen(lockVoltage);
-    if (voltageLength > 0 &&
-        lockVoltage[voltageLength - 1] == 'V') {
-      lockVoltage[voltageLength - 1] = '\0';
-    }
-
     display.clearDisplay();
     drawCenteredText("LOCK", 1, 0);
     drawCenteredText("ED", 1, 8);
     drawCenteredText("HOLD", 1, 24);
     drawCenteredText("AND", 1, 32);
     drawCenteredText("TURN", 1, 40);
-    drawCenteredText("CLOCK", 1, 48);
-    drawCenteredText("WISE", 1, 56);
-    drawCenteredText("TO", 1, 64);
-    drawCenteredText("UN", 1, 72);
-    drawCenteredText("LOCK", 1, 80);
-    drawCenteredText("VOLT", 1, 88);
-    drawCenteredText(lockVoltage, 1, 96);
+    drawCenteredText("TO", 1, 48);
+    drawCenteredText("UN", 1, 56);
+    drawCenteredText("LOCK", 1, 64);
 
     if (!display.display()) {
       return;
