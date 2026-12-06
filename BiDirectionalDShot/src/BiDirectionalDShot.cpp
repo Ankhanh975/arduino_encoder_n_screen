@@ -275,6 +275,17 @@ bool BiDirectionalDShot::begin() {
   return true;
 }
 
+void BiDirectionalDShot::end() {
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    TIMSK2 = 0;
+    TCCR2A = 0;
+    TCCR2B = 0;
+    responseAvailable = false;
+    driverStarted = false;
+    _begun = false;
+  }
+}
+
 bool BiDirectionalDShot::setThrottle(
     uint16_t value,
     bool telemetryRequest) {

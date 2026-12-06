@@ -45,6 +45,7 @@ public:
       bool extendedTelemetry = false);
 
   bool begin();
+  void end();
   bool setThrottle(uint16_t value, bool telemetryRequest = false);
   bool sendCommand(uint8_t command, bool telemetryRequest = false);
   bool readTelemetry(Telemetry& telemetry);

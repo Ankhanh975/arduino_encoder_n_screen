@@ -52,6 +52,18 @@ public:
     return true;
   }
 
+  void resumeCommunication() {
+    digitalWrite(ESC_PIN, LOW);
+    pinMode(ESC_PIN, INPUT);
+    startupState = StartupState::WaitingToReconnect;
+    startupStateStartedAt = millis();
+  }
+
+  void stopCommunication() {
+    esc.end();
+    startupState = StartupState::Idle;
+  }
+
   void setEnabled(bool enabled) {
     this->enabled = enabled;
   }
@@ -61,7 +73,29 @@ public:
   }
 
   bool update() {
+    if (startupState == StartupState::Idle) {
+      return true;
+    }
+
     const unsigned long armingNow = millis();
+    if (startupState == StartupState::WaitingToReconnect) {
+      if (armingNow - startupStateStartedAt < ESC_RECONNECT_DELAY_MS) {
+        return true;
+      }
+
+      if (!esc.begin() || !esc.setThrottle(0)) {
+        esc.end();
+        return false;
+      }
+
+      startupState = StartupState::WaitingToEnableTelemetry;
+      startupStateStartedAt = armingNow;
+      currentThrottleQ16 = 0;
+      currentThrottleCommand = 0;
+      lastRampUpdateMicros = micros();
+      return true;
+    }
+
     if (startupState == StartupState::WaitingToEnableTelemetry) {
       if (armingNow - startupStateStartedAt < ARMING_DELAY_MS) {
         return true;
@@ -167,6 +201,7 @@ public:
 private:
   enum class StartupState : uint8_t {
     Idle,
+    WaitingToReconnect,
     WaitingToEnableTelemetry,
     WaitingForTelemetryCommand,
     Ready
@@ -184,6 +219,7 @@ private:
   bool enabled = false;
 
   static const uint32_t Q16_ONE = 65536UL;
+  static const unsigned long ESC_RECONNECT_DELAY_MS = 2000;
   static const unsigned long ARMING_DELAY_MS = 1500;
   static const unsigned long TELEMETRY_COMMAND_DURATION_MS = 24;
   static const uint32_t RAMP_UPDATE_INTERVAL_US = 16667UL;
@@ -312,6 +348,7 @@ void loop() {
       refreshNeeded = configureController.rotate(rotation);
     }
   } else if (locked && rotation > 0 && encoder.isButtonHeld()) {
+    escController.resumeCommunication();
     value += 2;
     value = constrain(value, 0, 100);
     escController.setValue(value);
@@ -353,6 +390,10 @@ void loop() {
       buttonEvent == EncoderController::ButtonEvent::DoubleClick &&
       !displayAsleep
     ) {
+      enabled = false;
+      value = 22;
+      escController.setValue(value);
+      escController.setEnabled(false);
       configureController.enter();
       registerInput();
       refreshNeeded = true;
@@ -362,6 +403,7 @@ void loop() {
       value = 22;
       escController.setValue(value);
       escController.setEnabled(false);
+      escController.stopCommunication();
     } else if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
       enabled = !enabled;
       if (!enabled) {
@@ -398,6 +440,7 @@ void loop() {
       millis() - lastInputTime >= DISPLAY_SLEEP_TIMEOUT) {
     configureController.leave();
     locked = true;
+    escController.stopCommunication();
     refreshDisplay();
     displayController.sleep();
     displayAsleep = true;
