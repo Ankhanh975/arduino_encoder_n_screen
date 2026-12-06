@@ -94,22 +94,15 @@ void wakeDisplay() {
   }
 }
 
-void sleepDisplay() {
-  if (!displayAsleep) {
-    displayController.sleep();
-    displayAsleep = true;
-  }
-}
-
 void sleepWhileLocked() {
 #if defined(__AVR_ATmega328P__)
-  if (!locked || !encoder.enableButtonWakeOnly()) {
+  if (!locked) {
     return;
   }
 
-  set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+  set_sleep_mode(SLEEP_MODE_IDLE);
   cli();
-  if (locked && digitalRead(SW_PIN) == HIGH) {
+  if (locked) {
     sleep_enable();
     sei();
     sleep_cpu();
@@ -117,7 +110,6 @@ void sleepWhileLocked() {
   } else {
     sei();
   }
-  encoder.resumeRotationInterrupts();
 #endif
 }
 
@@ -172,7 +164,6 @@ void loop() {
     value = constrain(value, 0, 100);
     escController.setValue(value);
     locked = false;
-    wakeDisplay();
     suppressNextButtonEvent = true;
     registerInput();
     refreshNeeded = true;
@@ -193,9 +184,7 @@ void loop() {
     const bool wasAsleep = displayAsleep;
     registerInput();
 
-    if (wasAsleep &&
-        !locked &&
-        buttonEvent != EncoderController::ButtonEvent::LongClick) {
+    if (wasAsleep) {
       wakeDisplay();
     }
 
@@ -226,7 +215,6 @@ void loop() {
       escController.setValue(value);
       escController.setEnabled(false);
       escController.stopCommunication();
-      sleepDisplay();
     } else if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
       enabled = !enabled;
       if (!enabled) {
@@ -265,10 +253,9 @@ void loop() {
     locked = true;
     escController.stopCommunication();
     refreshDisplay();
-    sleepDisplay();
+    displayController.sleep();
+    displayAsleep = true;
   }
 
-  if (locked && digitalRead(SW_PIN) == HIGH) {
-    sleepWhileLocked();
-  }
+  sleepWhileLocked();
 }
