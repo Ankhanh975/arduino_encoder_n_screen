@@ -65,9 +65,9 @@ public:
     return true;
   }
 
-  void click() {
+  bool click() {
     if (!isActive) {
-      return;
+      return false;
     }
 
     if (editing) {
@@ -75,10 +75,14 @@ public:
       editing = false;
     } else if (selectedItem == EXIT_ITEM) {
       leave();
+    } else if (selectedItem == WORK_OUT_ITEM) {
+      leave();
+      return true;
     } else {
       editValue = values[selectedItem];
       editing = true;
     }
+    return false;
   }
 
   void invalidate() {
@@ -132,7 +136,12 @@ public:
         static_cast<unsigned int>(values[1])
       );
       drawCenteredText(secondValue, 74);
-      drawCenteredText(selectedItem == EXIT_ITEM ? ">EXIT" : "EXIT", 98);
+      drawCenteredText(
+        selectedItem == WORK_OUT_ITEM ? ">WORK" : " WORK",
+        90
+      );
+      drawCenteredText("OUT", 98);
+      drawCenteredText(selectedItem == EXIT_ITEM ? ">EXIT" : "EXIT", 114);
     }
 
     if (!display.display()) {
@@ -145,8 +154,9 @@ public:
 
 private:
   static const uint8_t DUMMY_SETTING_COUNT = 2;
-  static const uint8_t EXIT_ITEM = DUMMY_SETTING_COUNT;
-  static const uint8_t MENU_ITEM_COUNT = DUMMY_SETTING_COUNT + 1;
+  static const uint8_t WORK_OUT_ITEM = DUMMY_SETTING_COUNT;
+  static const uint8_t EXIT_ITEM = WORK_OUT_ITEM + 1;
+  static const uint8_t MENU_ITEM_COUNT = EXIT_ITEM + 1;
   static const uint8_t MAX_SETTING_VALUE = 10;
   static const int EEPROM_BASE_ADDRESS = 0;
 

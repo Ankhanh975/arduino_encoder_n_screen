@@ -46,7 +46,9 @@ public:
     uint16_t currentAmps,
     uint8_t voltageQuarterVolts,
     uint32_t electricalRpm,
-    bool locked
+    bool locked,
+    bool workOutActive,
+    uint16_t workOutRemainingSeconds
   ) {
     this->value = value;
     this->enabled = enabled;
@@ -57,6 +59,8 @@ public:
     this->voltageQuarterVolts = voltageQuarterVolts;
     this->electricalRpm = electricalRpm;
     this->locked = locked;
+    this->workOutActive = workOutActive;
+    this->workOutRemainingSeconds = workOutRemainingSeconds;
     drawIfReady();
   }
 
@@ -123,11 +127,14 @@ private:
   uint8_t voltageQuarterVolts = 0;
   uint32_t electricalRpm = 0;
   bool locked = false;
+  bool workOutActive = false;
+  uint16_t workOutRemainingSeconds = 0;
   bool initialized = false;
   bool sleeping = false;
   bool hasRenderedFrame = false;
   bool lastFrameLocked = false;
   bool lastFrameConfigureMode = false;
+  bool lastFrameWorkOutActive = false;
   uint8_t lastRpmRows = 0;
   char lastTemperature[6] = {};
   char lastCurrent[7] = {};
@@ -349,12 +356,22 @@ private:
         static_cast<unsigned long>(cellVoltageHundredths / 100),
         static_cast<unsigned long>(cellVoltageHundredths % 100)
       );
-      snprintf(
-        battery,
-        sizeof(battery),
-        "%u%%",
-        static_cast<unsigned int>(batteryPercentage)
-      );
+      if (workOutActive) {
+        snprintf(
+          battery,
+          sizeof(battery),
+          "%u:%02u",
+          static_cast<unsigned int>(workOutRemainingSeconds / 60),
+          static_cast<unsigned int>(workOutRemainingSeconds % 60)
+        );
+      } else {
+        snprintf(
+          battery,
+          sizeof(battery),
+          "%u%%",
+          static_cast<unsigned int>(batteryPercentage)
+        );
+      }
       snprintf(
         rpm,
         sizeof(rpm),
@@ -369,7 +386,17 @@ private:
       snprintf(temperature, sizeof(temperature), "--");
       snprintf(current, sizeof(current), "--A");
       snprintf(voltage, sizeof(voltage), "--V");
-      snprintf(battery, sizeof(battery), "--%%");
+      if (workOutActive) {
+        snprintf(
+          battery,
+          sizeof(battery),
+          "%u:%02u",
+          static_cast<unsigned int>(workOutRemainingSeconds / 60),
+          static_cast<unsigned int>(workOutRemainingSeconds % 60)
+        );
+      } else {
+        snprintf(battery, sizeof(battery), "--%%");
+      }
       snprintf(rpm, sizeof(rpm), "--");
     }
 
@@ -389,6 +416,7 @@ private:
         strcmp(current, lastCurrent) == 0 &&
         strcmp(voltage, lastVoltage) == 0 &&
         strcmp(battery, lastBattery) == 0 &&
+        workOutActive == lastFrameWorkOutActive &&
         strcmp(rpm, lastRpm) == 0 &&
         strcmp(throttle, lastThrottle) == 0) {
       return;
@@ -406,7 +434,8 @@ private:
         voltage,
         current,
         temperature,
-        battery
+        battery,
+        workOutActive
       );
     } else {
       const bool throttleChanged =
@@ -450,7 +479,8 @@ private:
           voltage,
           current,
           temperature,
-          battery
+          battery,
+          workOutActive
         );
       } else {
         if (strcmp(voltage, lastVoltage) != 0) {
@@ -464,6 +494,9 @@ private:
         }
         if (strcmp(battery, lastBattery) != 0) {
           drawTextRow(battery, lowerPanelY + 64);
+        }
+        if (workOutActive != lastFrameWorkOutActive) {
+          drawTextRow(workOutActive ? "TIME" : "BAT", lowerPanelY + 56);
         }
       }
     }
@@ -482,6 +515,7 @@ private:
     hasRenderedFrame = true;
     lastFrameLocked = false;
     lastFrameConfigureMode = false;
+    lastFrameWorkOutActive = workOutActive;
   }
 
   void drawLockScreen() {
@@ -532,14 +566,15 @@ private:
     const char *voltage,
     const char *current,
     const char *temperature,
-    const char *battery
+    const char *battery,
+    bool workOutActive
   ) {
     drawCenteredText("V/A", 1, y);
     drawCenteredText(voltage, 1, y + 8);
     drawCenteredText(current, 1, y + 16);
     drawCenteredText("TEMP", 1, y + 32);
     drawCenteredText(temperature, 1, y + 40);
-    drawCenteredText("BAT", 1, y + 56);
+    drawCenteredText(workOutActive ? "TIME" : "BAT", 1, y + 56);
     drawCenteredText(battery, 1, y + 64);
   }
 

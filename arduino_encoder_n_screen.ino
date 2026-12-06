@@ -48,6 +48,9 @@ ISR(PCINT2_vect) {
 
 const unsigned long DISPLAY_SLEEP_TIMEOUT = 60000;
 const uint32_t DISPLAY_REFRESH_INTERVAL_US = 16667UL;
+const unsigned long WORK_OUT_DURATION_MS = 5UL * 60UL * 1000UL + 40UL * 1000UL;
+const int WORK_OUT_START_PERCENT = 25;
+const int WORK_OUT_END_PERCENT = 50;
 
 int value = 22;
 bool enabled = false;
@@ -62,6 +65,9 @@ unsigned long lastInputTime = 0;
 uint32_t lastDisplayRefreshMicros = 0;
 bool displayAsleep = false;
 bool suppressNextButtonEvent = false;
+bool workOutActive = false;
+unsigned long workOutStartedAt = 0;
+int workOutOffset = 0;
 
 void stopWithError(const __FlashStringHelper *message) {
   displayController.showError(message);
@@ -69,6 +75,16 @@ void stopWithError(const __FlashStringHelper *message) {
 }
 
 void refreshDisplay() {
+  uint16_t workOutRemainingSeconds = 0;
+  if (workOutActive) {
+    const unsigned long elapsed = millis() - workOutStartedAt;
+    if (elapsed < WORK_OUT_DURATION_MS) {
+      workOutRemainingSeconds = static_cast<uint16_t>(
+        (WORK_OUT_DURATION_MS - elapsed + 999UL) / 1000UL
+      );
+    }
+  }
+
   displayController.render(
     value,
     enabled,
@@ -78,8 +94,31 @@ void refreshDisplay() {
     currentAmps,
     voltageQuarterVolts,
     electricalRpm,
-    locked
+    locked,
+    workOutActive,
+    workOutRemainingSeconds
   );
+}
+
+void startWorkOut() {
+  workOutActive = true;
+  workOutStartedAt = millis();
+  workOutOffset = 0;
+  value = WORK_OUT_START_PERCENT;
+  enabled = true;
+  escController.setValue(value);
+  escController.setEnabled(true);
+}
+
+int workOutTargetAt(unsigned long elapsed) {
+  const unsigned long profileProgress =
+    (
+      elapsed * (WORK_OUT_END_PERCENT - WORK_OUT_START_PERCENT) +
+      WORK_OUT_DURATION_MS / 2
+    ) / WORK_OUT_DURATION_MS;
+  return WORK_OUT_START_PERCENT +
+    static_cast<int>(profileProgress) +
+    workOutOffset;
 }
 
 void registerInput() {
@@ -152,6 +191,23 @@ void loop() {
     encoder.readButtonEvent();
   const int rotation = encoder.readRotation();
   bool refreshNeeded = false;
+  bool workOutFinished = false;
+  if (workOutActive) {
+    const unsigned long elapsed = millis() - workOutStartedAt;
+    if (elapsed >= WORK_OUT_DURATION_MS) {
+      workOutActive = false;
+      enabled = false;
+      value = 22;
+      escController.setValue(value);
+      escController.setEnabled(false);
+      workOutFinished = true;
+      registerInput();
+    } else {
+      value = workOutTargetAt(elapsed);
+      escController.setValue(value);
+    }
+    refreshNeeded = true;
+  }
 
   if (configureController.active()) {
     if (rotation != 0) {
@@ -167,7 +223,20 @@ void loop() {
     suppressNextButtonEvent = true;
     registerInput();
     refreshNeeded = true;
-  } else if (rotation != 0 && enabled && !displayAsleep) {
+  } else if (workOutActive && rotation != 0 && !displayAsleep) {
+    const int nextOffset = constrain(
+      workOutOffset + rotation * 2,
+      -WORK_OUT_START_PERCENT,
+      100 - WORK_OUT_END_PERCENT
+    );
+    if (nextOffset != workOutOffset) {
+      workOutOffset = nextOffset;
+      value = workOutTargetAt(millis() - workOutStartedAt);
+      escController.setValue(value);
+      registerInput();
+      refreshNeeded = true;
+    }
+  } else if (rotation != 0 && enabled && !displayAsleep && !workOutActive) {
     registerInput();
     int remainingRotation = rotation;
     while (remainingRotation != 0) {
@@ -190,10 +259,30 @@ void loop() {
 
     if (suppressNextButtonEvent) {
       suppressNextButtonEvent = false;
+    } else if (workOutFinished) {
+      refreshNeeded = true;
     } else if (configureController.active()) {
       if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
-        configureController.click();
+        if (configureController.click()) {
+          startWorkOut();
+        }
         refreshNeeded = true;
+      }
+    } else if (workOutActive) {
+      if (
+        buttonEvent == EncoderController::ButtonEvent::LongClick ||
+        buttonEvent == EncoderController::ButtonEvent::ShortClick ||
+        buttonEvent == EncoderController::ButtonEvent::DoubleClick
+      ) {
+        workOutActive = false;
+        enabled = false;
+        value = 22;
+        escController.setValue(value);
+        escController.setEnabled(false);
+        if (buttonEvent == EncoderController::ButtonEvent::LongClick) {
+          locked = true;
+          escController.stopCommunication();
+        }
       }
     } else if (locked) {
       refreshNeeded = true;
@@ -202,6 +291,7 @@ void loop() {
       !displayAsleep
     ) {
       enabled = false;
+      workOutActive = false;
       value = 22;
       escController.setValue(value);
       escController.setEnabled(false);
