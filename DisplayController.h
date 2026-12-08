@@ -135,6 +135,7 @@ private:
   char lastCurrent[11] = {};
   char lastVoltage[8] = {};
   char lastBattery[5] = {};
+  char lastPower[8] = {};
   char lastRpm[11] = {};
   char lastThrottle[6] = {};
   unsigned long lastRecoveryAttempt = 0;
@@ -245,9 +246,10 @@ private:
     }
 
     char temperature[6];
-    char current[7];
+    char current[11];
     char voltage[8];
     char battery[5];
+    char power[8];
     char rpm[11];
     char throttle[6];
 
@@ -271,22 +273,29 @@ private:
         electricalRpm / (MOTOR_POLE_COUNT / 2);
       const uint16_t estimatedPowerWatts = powerFromRpm(mechanicalRpm);
       snprintf(
+        power,
+        sizeof(power),
+        "%uW",
+        static_cast<unsigned int>(estimatedPowerWatts)
+      );
+      snprintf(
         temperature,
         sizeof(temperature),
         "%uC",
         static_cast<unsigned int>(temperatureCelsius)
       );
       if (packVoltageHundredths > 0) {
-        const uint32_t estimatedCurrentAmps =
+        const uint32_t estimatedCurrentTenths =
           (
-            static_cast<uint32_t>(estimatedPowerWatts) * 100UL +
+            static_cast<uint32_t>(estimatedPowerWatts) * 1000UL +
             packVoltageHundredths / 2
           ) / packVoltageHundredths;
         snprintf(
           current,
           sizeof(current),
-          "%luA",
-          static_cast<unsigned long>(estimatedCurrentAmps)
+          "%lu.%luA",
+          static_cast<unsigned long>(estimatedCurrentTenths / 10),
+          static_cast<unsigned long>(estimatedCurrentTenths % 10)
         );
       } else {
         snprintf(current, sizeof(current), "--A");
@@ -328,6 +337,7 @@ private:
       snprintf(temperature, sizeof(temperature), "--");
       snprintf(current, sizeof(current), "--A");
       snprintf(voltage, sizeof(voltage), "--V");
+      snprintf(power, sizeof(power), "--W");
       if (workOutActive) {
         snprintf(
           battery,
@@ -358,6 +368,7 @@ private:
         strcmp(current, lastCurrent) == 0 &&
         strcmp(voltage, lastVoltage) == 0 &&
         strcmp(battery, lastBattery) == 0 &&
+        strcmp(power, lastPower) == 0 &&
         workOutActive == lastFrameWorkOutActive &&
         strcmp(rpm, lastRpm) == 0 &&
         strcmp(throttle, lastThrottle) == 0) {
@@ -375,6 +386,7 @@ private:
         lowerPanelY,
         voltage,
         current,
+        power,
         temperature,
         battery,
         workOutActive
@@ -420,25 +432,51 @@ private:
           lowerPanelY,
           voltage,
           current,
+          power,
           temperature,
           battery,
           workOutActive
         );
       } else {
-        if (strcmp(voltage, lastVoltage) != 0) {
-          drawTextRow(voltage, lowerPanelY + 8);
-        }
-        if (strcmp(current, lastCurrent) != 0) {
-          drawTextRow(current, lowerPanelY + 16);
-        }
-        if (strcmp(temperature, lastTemperature) != 0) {
-          drawTextRow(temperature, lowerPanelY + 40);
-        }
-        if (strcmp(battery, lastBattery) != 0) {
-          drawTextRow(battery, lowerPanelY + 64);
-        }
         if (workOutActive != lastFrameWorkOutActive) {
-          drawTextRow(workOutActive ? "TIME" : "BAT", lowerPanelY + 56);
+          display.fillRect(
+            0,
+            lowerPanelY + 32,
+            display.width(),
+            display.height() - lowerPanelY - 32,
+            SSD1306Display::BLACK
+          );
+          drawLowerPanel(
+            lowerPanelY,
+            voltage,
+            current,
+            power,
+            temperature,
+            battery,
+            workOutActive
+          );
+        } else {
+          if (strcmp(voltage, lastVoltage) != 0) {
+            drawTextRow(voltage, lowerPanelY + 8);
+          }
+          if (strcmp(current, lastCurrent) != 0) {
+            drawTextRow(current, lowerPanelY + 16);
+          }
+          if (strcmp(power, lastPower) != 0) {
+            drawTextRow(power, lowerPanelY + 24);
+          }
+          if (strcmp(temperature, lastTemperature) != 0) {
+            drawTextRow(
+              temperature,
+              lowerPanelY + (workOutActive ? 64 : 56)
+            );
+          }
+          if (strcmp(battery, lastBattery) != 0) {
+            drawTextRow(
+              battery,
+              lowerPanelY + (workOutActive ? 40 : 32)
+            );
+          }
         }
       }
     }
@@ -451,6 +489,7 @@ private:
     strcpy(lastCurrent, current);
     strcpy(lastVoltage, voltage);
     strcpy(lastBattery, battery);
+    strcpy(lastPower, power);
     strcpy(lastRpm, rpm);
     strcpy(lastThrottle, throttle);
     lastRpmRows = rpmRows;
@@ -507,17 +546,24 @@ private:
     int16_t y,
     const char *voltage,
     const char *current,
+    const char *power,
     const char *temperature,
     const char *battery,
     bool workOutActive
   ) {
-    drawCenteredText("V/A", 1, y);
+    drawCenteredText("BAT", 1, y);
     drawCenteredText(voltage, 1, y + 8);
     drawCenteredText(current, 1, y + 16);
-    drawCenteredText("TEMP", 1, y + 32);
-    drawCenteredText(temperature, 1, y + 40);
-    drawCenteredText(workOutActive ? "TIME" : "BAT", 1, y + 56);
-    drawCenteredText(battery, 1, y + 64);
+    drawCenteredText(power, 1, y + 24);
+    if (workOutActive) {
+      drawCenteredText("TIME", 1, y + 32);
+      drawCenteredText(battery, 1, y + 40);
+    } else {
+      drawCenteredText(battery, 1, y + 32);
+    }
+    const int16_t temperatureLabelY = y + (workOutActive ? 56 : 48);
+    drawCenteredText("TEMP", 1, temperatureLabelY);
+    drawCenteredText(temperature, 1, temperatureLabelY + 8);
   }
 
   void drawWrappedCenteredText(const char *text, int16_t &y) {
