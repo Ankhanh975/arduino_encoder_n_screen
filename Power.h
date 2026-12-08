@@ -4,6 +4,54 @@
 #include <math.h>
 #include <stdint.h>
 
+uint8_t estimateBatteryPercentage(uint16_t cellVoltageHundredths) {
+  struct BatteryVoltagePoint {
+    uint16_t voltageHundredths;
+    uint8_t percentage;
+  };
+
+  static const BatteryVoltagePoint curve[] = {
+    {300,   0},
+    {330,   4},
+    {350,  12},
+    {360,  28},
+    {370,  45},
+    {380,  55},
+    {390,  65},
+    {400,  80},
+    {410,  90},
+    {420, 100}
+  };
+
+  const uint8_t pointCount = sizeof(curve) / sizeof(curve[0]);
+
+  if (cellVoltageHundredths <= curve[0].voltageHundredths) {
+    return 0;
+  }
+
+  for (uint8_t i = 1; i < pointCount; ++i) {
+    if (cellVoltageHundredths <= curve[i].voltageHundredths) {
+      const uint16_t voltageRange =
+        curve[i].voltageHundredths - curve[i - 1].voltageHundredths;
+      const uint16_t voltageAboveLowerPoint =
+        cellVoltageHundredths - curve[i - 1].voltageHundredths;
+      const uint8_t percentageRange =
+        curve[i].percentage - curve[i - 1].percentage;
+
+      return static_cast<uint8_t>(
+        curve[i - 1].percentage +
+        (
+          static_cast<uint32_t>(voltageAboveLowerPoint) *
+            percentageRange +
+          voltageRange / 2
+        ) / voltageRange
+      );
+    }
+  }
+
+  return 100;
+}
+
 // Electrical power (W) from rpm for the 50 mm EDF.
 //
 // Measured range (~8k-23.3k rpm): log-log quadratic fit

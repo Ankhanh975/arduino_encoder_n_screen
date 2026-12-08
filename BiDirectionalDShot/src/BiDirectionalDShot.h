@@ -25,8 +25,6 @@ public:
     uint8_t expectedCrc;
     uint8_t temperatureCelsius;
     uint8_t voltageQuarterVolts;
-    uint16_t currentAmps;
-    bool currentAvailable;
     uint8_t debug1;
     uint8_t debug2;
     uint8_t debug3;
@@ -61,8 +59,6 @@ private:
   uint32_t _successfulPackets;
   uint8_t _temperatureCelsius;
   uint8_t _voltageQuarterVolts;
-  uint16_t _currentAmps;
-  bool _currentAvailable;
   uint8_t _debug1;
   uint8_t _debug2;
   uint8_t _debug3;

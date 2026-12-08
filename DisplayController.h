@@ -5,6 +5,7 @@
 #include <Wire.h>
 #include <string.h>
 #include "ConfigureController.h"
+#include "Power.h"
 #include "SSD1306Display.h"
 
 class DisplayController {
@@ -41,9 +42,7 @@ public:
     int value,
     bool enabled,
     bool telemetryAvailable,
-    bool currentTelemetryAvailable,
     uint8_t temperatureCelsius,
-    uint16_t currentAmps,
     uint8_t voltageQuarterVolts,
     uint32_t electricalRpm,
     bool locked,
@@ -53,9 +52,7 @@ public:
     this->value = value;
     this->enabled = enabled;
     this->telemetryAvailable = telemetryAvailable;
-    this->currentTelemetryAvailable = currentTelemetryAvailable;
     this->temperatureCelsius = temperatureCelsius;
-    this->currentAmps = currentAmps;
     this->voltageQuarterVolts = voltageQuarterVolts;
     this->electricalRpm = electricalRpm;
     this->locked = locked;
@@ -121,9 +118,7 @@ private:
   int value = 14;
   bool enabled = false;
   bool telemetryAvailable = false;
-  bool currentTelemetryAvailable = false;
   uint8_t temperatureCelsius = 0;
-  uint16_t currentAmps = 0;
   uint8_t voltageQuarterVolts = 0;
   uint32_t electricalRpm = 0;
   bool locked = false;
@@ -137,7 +132,7 @@ private:
   bool lastFrameWorkOutActive = false;
   uint8_t lastRpmRows = 0;
   char lastTemperature[6] = {};
-  char lastCurrent[7] = {};
+  char lastCurrent[11] = {};
   char lastVoltage[8] = {};
   char lastBattery[5] = {};
   char lastRpm[11] = {};
@@ -233,67 +228,6 @@ private:
     display.print(text);
   }
 
-  uint8_t estimateBatteryPercentage(uint16_t cellVoltageHundredths) {
-    struct BatteryVoltagePoint {
-      uint16_t voltageHundredths;
-      uint8_t percentage;
-    };
-
-    static const BatteryVoltagePoint curve[] = {
-      {300,  0},
-      {330,  3},
-      {340,  5},
-      {350, 10},
-      {360, 20},
-      {365, 30},
-      {370, 50},
-      {375, 60},
-      {380, 70},
-      {385, 80},
-      {390, 90},
-      {395, 95},
-      {400, 97},
-      {405, 98},
-      {410, 99},
-      {415, 99},
-      {420, 100}
-    };
-
-    const uint8_t pointCount =
-      sizeof(curve) / sizeof(curve[0]);
-
-    if (cellVoltageHundredths <= curve[0].voltageHundredths) {
-      return 0;
-    }
-
-    for (uint8_t i = 1; i < pointCount; ++i) {
-      if (cellVoltageHundredths <= curve[i].voltageHundredths) {
-        const uint16_t voltageRange =
-          curve[i].voltageHundredths -
-          curve[i - 1].voltageHundredths;
-
-        const uint16_t voltageAboveLowerPoint =
-          cellVoltageHundredths -
-          curve[i - 1].voltageHundredths;
-
-        const uint8_t percentageRange =
-          curve[i].percentage -
-          curve[i - 1].percentage;
-
-        return static_cast<uint8_t>(
-          curve[i - 1].percentage +
-          (
-            static_cast<uint32_t>(voltageAboveLowerPoint) *
-              percentageRange +
-            voltageRange / 2
-          ) / voltageRange
-        );
-      }
-    }
-
-    return 100;
-  }
-
   void drawFrame() {
     display.setTextColor(SSD1306Display::WHITE, SSD1306Display::BLACK);
 
@@ -331,20 +265,28 @@ private:
       const uint8_t batteryPercentage = estimateBatteryPercentage(
         static_cast<uint16_t>(cellVoltageHundredths)
       );
+      const uint32_t packVoltageHundredths =
+        cellVoltageHundredths * PACK_CELL_COUNT;
+      const uint32_t mechanicalRpm =
+        electricalRpm / (MOTOR_POLE_COUNT / 2);
+      const uint16_t estimatedPowerWatts = powerFromRpm(mechanicalRpm);
       snprintf(
         temperature,
         sizeof(temperature),
         "%uC",
         static_cast<unsigned int>(temperatureCelsius)
       );
-      if (currentTelemetryAvailable) {
-        const uint16_t displayedCurrentAmps =
-          currentAmps < 104U ? 104U - currentAmps : 0U;
+      if (packVoltageHundredths > 0) {
+        const uint32_t estimatedCurrentAmps =
+          (
+            static_cast<uint32_t>(estimatedPowerWatts) * 100UL +
+            packVoltageHundredths / 2
+          ) / packVoltageHundredths;
         snprintf(
           current,
           sizeof(current),
-          "%uA",
-          static_cast<unsigned int>(displayedCurrentAmps)
+          "%luA",
+          static_cast<unsigned long>(estimatedCurrentAmps)
         );
       } else {
         snprintf(current, sizeof(current), "--A");
