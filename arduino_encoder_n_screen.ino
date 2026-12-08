@@ -57,8 +57,6 @@ bool enabled = false;
 bool locked = false;
 bool telemetryAvailable = false;
 uint8_t temperatureCelsius = 0;
-uint16_t currentAmps = 0;
-bool currentTelemetryAvailable = false;
 uint8_t voltageQuarterVolts = 0;
 uint32_t electricalRpm = 0;
 unsigned long lastInputTime = 0;
@@ -89,9 +87,7 @@ void refreshDisplay() {
     value,
     enabled,
     telemetryAvailable,
-    currentTelemetryAvailable,
     temperatureCelsius,
-    currentAmps,
     voltageQuarterVolts,
     electricalRpm,
     locked,
@@ -179,8 +175,6 @@ void loop() {
   if (escController.readTelemetry(telemetry) && telemetry.crcValid) {
     telemetryAvailable = true;
     temperatureCelsius = telemetry.temperatureCelsius;
-    currentAmps = telemetry.currentAmps;
-    currentTelemetryAvailable = telemetry.currentAvailable;
     voltageQuarterVolts = telemetry.voltageQuarterVolts;
     electricalRpm = telemetry.periodMicroseconds > 0
       ? 60000000UL / telemetry.periodMicroseconds

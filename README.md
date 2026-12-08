@@ -11,14 +11,14 @@ This project is a small Arduino sketch for controlling an electronic speed contr
 - Unlock requires holding the button while turning the encoder clockwise once; the OLED prompts “HOLD AND TURN TO UNLOCK” without playing an ESC beep
 - Bidirectional DShot 300 ESC control using the tested ATmega328P driver on pin D8
 - DShot throttle starts at 198 when enabled, then ramps linearly in both directions at 60 Hz; reaching full throttle takes about 2.1 seconds from the starting command
-- OLED dashboard in the existing portrait orientation, showing throttle, ESC temperature, current, voltage, and electrical RPM; long values wrap to a second line
+- OLED dashboard in the existing portrait orientation, showing throttle, ESC temperature, electrical RPM, and a BAT section grouping battery percentage, voltage, current, and estimated electrical power; long values wrap to a second line
 - After 60 seconds of inactivity with the fan off, the controller automatically locks and the OLED turns off; the ATmega328P enters idle sleep while locked and wakes on timer or encoder/button interrupts
 - DShot startup sequence for safe arming and extended telemetry enablement
 - ESC arming runs without blocking encoder/button input; throttle requests are applied after arming completes
 - Work Out automatically raises the throttle target linearly from 25% to 50% over 5 minutes 40 seconds, then disables the ESC; the battery percentage is replaced by a remaining-time countdown while the program runs. Rotate the encoder to shift the whole profile by 2% per detent; the offset keeps the profile within 0–100%. Short- or double-click to cancel and idle the fan, or long-press to cancel and lock.
 - ESC telemetry is requested on runtime DShot frames at 500 Hz and read continuously; the OLED dashboard refreshes at up to 60 fps
 - OLED text is rendered with Adafruit GFX and a small SSD1306 I2C driver; only changed page/column regions are sent to the display
-- The current field keeps the decoded telemetry value in 16-bit storage and displays `--A` until the ESC reports a current packet
+- Current is estimated as electrical power divided by calibrated total pack voltage; it no longer uses ESC current telemetry
 - OLED I²C recovery: bounded bus timeouts and OLED address checks trigger bus/display reinitialization and periodic retries without stopping the ESC control loop
 
 ## Hardware
@@ -61,7 +61,7 @@ Install these libraries in the Arduino IDE or PlatformIO environment:
 3. Rotate the encoder to adjust the throttle value in 2% steps.
 4. Short-click the encoder button to enable/disable throttle output.
 5. Long-click to lock the fan; this turns it off. After 60 seconds of inactivity with the fan off, the controller automatically locks and the display sleeps. A button click wakes the display; hold the button and turn the encoder clockwise once to unlock. This increases the stored throttle by one step and leaves the fan off without playing a beep.
-6. The OLED displays the throttle setting, enabled state, temperature, current, voltage, and eRPM when unlocked.
+6. The OLED displays the throttle setting, enabled state, temperature, and eRPM when unlocked. Battery percentage, voltage, current, and estimated power in watts are grouped under BAT; power is estimated from mechanical RPM.
 7. To run Work Out, double-click while the fan is off, rotate to Work Out, and click. The countdown starts at 5:40 while the throttle target rises from 25% to 50%. Rotate the encoder during the program to offset the entire profile by 2% per detent. The ESC is disabled when the countdown ends. Short- or double-click to cancel and idle the fan, or long-press to stop and lock.
 
 ## Notes

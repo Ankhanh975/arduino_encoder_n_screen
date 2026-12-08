@@ -110,7 +110,7 @@ private:
   static const uint8_t MOTOR_POLE_COUNT = 6;
   static const uint8_t PACK_CELL_COUNT = 3;
   static const uint16_t VOLTAGE_CALIBRATION_RAW_TENTHS = 218;
-  static const uint16_t VOLTAGE_CALIBRATION_PACK_HUNDREDTHS = 1212;
+  static const uint16_t VOLTAGE_CALIBRATION_PACK_HUNDREDTHS = 1232;
   static const uint32_t I2C_CLOCK_HZ = 400000;
   static const uint32_t I2C_TIMEOUT_US = 25000;
   static const unsigned long RECOVERY_INTERVAL = 1000;
