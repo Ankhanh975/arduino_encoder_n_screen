@@ -4,6 +4,8 @@
 #include <math.h>
 #include <stdint.h>
 
+const float CONVERTER_EFF = 0.95f;  // 20 V -> 12 V converter efficiency
+
 uint8_t estimateBatteryPercentage(uint16_t cellVoltageHundredths) {
   struct BatteryVoltagePoint {
     uint16_t voltageHundredths;
@@ -86,6 +88,7 @@ uint16_t powerFromRpm(uint32_t rpm) {
     power = expf(2.2168f + x * (2.0507f + 0.3167f * x));
   }
 
+  power *= CONVERTER_EFF;
   if (power >= 65535.0f) return 65535;
   return static_cast<uint16_t>(power + 0.5f);
 }
