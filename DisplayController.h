@@ -111,6 +111,7 @@ private:
   static const uint32_t I2C_CLOCK_HZ = 400000;
   static const uint32_t I2C_TIMEOUT_US = 25000;
   static const unsigned long RECOVERY_INTERVAL = 1000;
+  static const unsigned long POWER_UPDATE_INTERVAL = 100;
 
   SSD1306Display &display;
   TwoWire &wire;
@@ -139,6 +140,9 @@ private:
   char lastRpm[11] = {};
   char lastThrottle[6] = {};
   unsigned long lastRecoveryAttempt = 0;
+  unsigned long lastPowerCalculation = 0;
+  uint16_t estimatedPowerWatts = 0;
+  bool hasPowerCalculation = false;
 
   bool initializeDisplay() {
     if (!display.begin(OLED_ADDRESS)) {
@@ -271,7 +275,13 @@ private:
         cellVoltageHundredths * PACK_CELL_COUNT;
       const uint32_t mechanicalRpm =
         electricalRpm / (MOTOR_POLE_COUNT / 2);
-      const uint16_t estimatedPowerWatts = powerFromRpm(mechanicalRpm);
+      const unsigned long now = millis();
+      if (!hasPowerCalculation ||
+          now - lastPowerCalculation >= POWER_UPDATE_INTERVAL) {
+        estimatedPowerWatts = powerFromRpm(mechanicalRpm);
+        lastPowerCalculation = now;
+        hasPowerCalculation = true;
+      }
       snprintf(
         power,
         sizeof(power),

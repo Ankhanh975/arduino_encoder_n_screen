@@ -16,7 +16,7 @@ This project is a small Arduino sketch for controlling an electronic speed contr
 - DShot startup sequence for safe arming and extended telemetry enablement
 - ESC arming runs without blocking encoder/button input; throttle requests are applied after arming completes
 - Work Out linearly transitions between configurable start/end throttle values over a configurable duration, then disables the ESC. Duration is adjustable in 10-second increments (10 seconds to 99 minutes 50 seconds); throttle values are adjustable in 2% increments. Defaults are 5 minutes 40 seconds, 25% start, and 50% end. Settings are held only in RAM and reset after restart. Rotate the encoder during the program to shift the whole profile by 2% per detent; the offset keeps the profile within 0–100%. Short- or double-click to cancel and idle the fan, or long-press to cancel and lock.
-- ESC telemetry is requested on runtime DShot frames at 500 Hz and read continuously; the OLED dashboard refreshes at up to 60 fps
+- ESC telemetry is requested on runtime DShot frames at 500 Hz and read continuously; the OLED dashboard refreshes at up to 60 fps, while estimated watts are recalculated at 10 Hz
 - OLED text is rendered with Adafruit GFX and a small SSD1306 I2C driver; only changed page/column regions are sent to the display
 - Current is estimated as electrical power divided by calibrated total pack voltage; it no longer uses ESC current telemetry
 - OLED I²C recovery: bounded bus timeouts and OLED address checks trigger bus/display reinitialization and periodic retries without stopping the ESC control loop
