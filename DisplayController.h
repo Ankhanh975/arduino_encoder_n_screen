@@ -111,7 +111,7 @@ private:
   static const uint32_t I2C_CLOCK_HZ = 400000;
   static const uint32_t I2C_TIMEOUT_US = 25000;
   static const unsigned long RECOVERY_INTERVAL = 1000;
-  static const unsigned long POWER_UPDATE_INTERVAL = 100;
+  static const unsigned long ESTIMATE_UPDATE_INTERVAL = 100;
 
   SSD1306Display &display;
   TwoWire &wire;
@@ -140,9 +140,10 @@ private:
   char lastRpm[11] = {};
   char lastThrottle[6] = {};
   unsigned long lastRecoveryAttempt = 0;
-  unsigned long lastPowerCalculation = 0;
+  unsigned long lastEstimateUpdate = 0;
   uint16_t estimatedPowerWatts = 0;
-  bool hasPowerCalculation = false;
+  uint8_t estimatedBatteryPercentage = 0;
+  bool hasEstimate = false;
 
   bool initializeDisplay() {
     if (!display.begin(OLED_ADDRESS)) {
@@ -268,19 +269,19 @@ private:
             VOLTAGE_CALIBRATION_PACK_HUNDREDTHS +
           calibrationDenominator / 2
         ) / calibrationDenominator;
-      const uint8_t batteryPercentage = estimateBatteryPercentage(
-        static_cast<uint16_t>(cellVoltageHundredths)
-      );
       const uint32_t packVoltageHundredths =
         cellVoltageHundredths * PACK_CELL_COUNT;
       const uint32_t mechanicalRpm =
         electricalRpm / (MOTOR_POLE_COUNT / 2);
       const unsigned long now = millis();
-      if (!hasPowerCalculation ||
-          now - lastPowerCalculation >= POWER_UPDATE_INTERVAL) {
+      if (!hasEstimate ||
+          now - lastEstimateUpdate >= ESTIMATE_UPDATE_INTERVAL) {
         estimatedPowerWatts = powerFromRpm(mechanicalRpm);
-        lastPowerCalculation = now;
-        hasPowerCalculation = true;
+        estimatedBatteryPercentage = estimateBatteryPercentage(
+          static_cast<uint16_t>(cellVoltageHundredths)
+        );
+        lastEstimateUpdate = now;
+        hasEstimate = true;
       }
       snprintf(
         power,
@@ -330,7 +331,7 @@ private:
           battery,
           sizeof(battery),
           "%u%%",
-          static_cast<unsigned int>(batteryPercentage)
+          static_cast<unsigned int>(estimatedBatteryPercentage)
         );
       }
       snprintf(
