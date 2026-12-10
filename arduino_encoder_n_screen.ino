@@ -48,9 +48,6 @@ ISR(PCINT2_vect) {
 
 const unsigned long DISPLAY_SLEEP_TIMEOUT = 60000;
 const uint32_t DISPLAY_REFRESH_INTERVAL_US = 16667UL;
-const unsigned long WORK_OUT_DURATION_MS = 5UL * 60UL * 1000UL + 40UL * 1000UL;
-const int WORK_OUT_START_PERCENT = 25;
-const int WORK_OUT_END_PERCENT = 50;
 
 int value = 22;
 bool enabled = false;
@@ -65,6 +62,9 @@ bool displayAsleep = false;
 bool suppressNextButtonEvent = false;
 bool workOutActive = false;
 unsigned long workOutStartedAt = 0;
+unsigned long workOutDurationMs = 0;
+int workOutStartPercent = 25;
+int workOutEndPercent = 50;
 int workOutOffset = 0;
 
 void stopWithError(const __FlashStringHelper *message) {
@@ -76,9 +76,9 @@ void refreshDisplay() {
   uint16_t workOutRemainingSeconds = 0;
   if (workOutActive) {
     const unsigned long elapsed = millis() - workOutStartedAt;
-    if (elapsed < WORK_OUT_DURATION_MS) {
+    if (elapsed < workOutDurationMs) {
       workOutRemainingSeconds = static_cast<uint16_t>(
-        (WORK_OUT_DURATION_MS - elapsed + 999UL) / 1000UL
+        (workOutDurationMs - elapsed + 999UL) / 1000UL
       );
     }
   }
@@ -97,23 +97,33 @@ void refreshDisplay() {
 }
 
 void startWorkOut() {
+  workOutDurationMs =
+    static_cast<unsigned long>(
+      configureController.getWorkOutDurationSeconds()
+    ) * 1000UL;
+  workOutStartPercent = configureController.getWorkOutStartPercent();
+  workOutEndPercent = configureController.getWorkOutEndPercent();
   workOutActive = true;
   workOutStartedAt = millis();
   workOutOffset = 0;
-  value = WORK_OUT_START_PERCENT;
+  value = workOutStartPercent;
   enabled = true;
   escController.setValue(value);
   escController.setEnabled(true);
 }
 
 int workOutTargetAt(unsigned long elapsed) {
+  const int throttleRange = workOutEndPercent - workOutStartPercent;
   const unsigned long profileProgress =
     (
-      elapsed * (WORK_OUT_END_PERCENT - WORK_OUT_START_PERCENT) +
-      WORK_OUT_DURATION_MS / 2
-    ) / WORK_OUT_DURATION_MS;
-  return WORK_OUT_START_PERCENT +
-    static_cast<int>(profileProgress) +
+      elapsed * static_cast<unsigned long>(
+        throttleRange < 0 ? -throttleRange : throttleRange
+      ) +
+      workOutDurationMs / 2
+    ) / workOutDurationMs;
+  const int direction = throttleRange < 0 ? -1 : 1;
+  return workOutStartPercent +
+    direction * static_cast<int>(profileProgress) +
     workOutOffset;
 }
 
@@ -152,6 +162,7 @@ void setup() {
   value = 22;
   enabled = false;
   configureController.begin();
+  escController.setRampRate(configureController.getRampRate());
 
   Wire.begin();
   Wire.setClock(400000);
@@ -188,7 +199,7 @@ void loop() {
   bool workOutFinished = false;
   if (workOutActive) {
     const unsigned long elapsed = millis() - workOutStartedAt;
-    if (elapsed >= WORK_OUT_DURATION_MS) {
+    if (elapsed >= workOutDurationMs) {
       workOutActive = false;
       enabled = false;
       value = 22;
@@ -218,10 +229,14 @@ void loop() {
     registerInput();
     refreshNeeded = true;
   } else if (workOutActive && rotation != 0 && !displayAsleep) {
+    const int minimumThrottle =
+      min(workOutStartPercent, workOutEndPercent);
+    const int maximumThrottle =
+      max(workOutStartPercent, workOutEndPercent);
     const int nextOffset = constrain(
       workOutOffset + rotation * 2,
-      -WORK_OUT_START_PERCENT,
-      100 - WORK_OUT_END_PERCENT
+      -minimumThrottle,
+      100 - maximumThrottle
     );
     if (nextOffset != workOutOffset) {
       workOutOffset = nextOffset;
@@ -260,6 +275,7 @@ void loop() {
         if (configureController.click()) {
           startWorkOut();
         }
+        escController.setRampRate(configureController.getRampRate());
         refreshNeeded = true;
       }
     } else if (workOutActive) {

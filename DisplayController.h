@@ -134,7 +134,7 @@ private:
   char lastTemperature[6] = {};
   char lastCurrent[11] = {};
   char lastVoltage[8] = {};
-  char lastBattery[5] = {};
+  char lastBattery[6] = {};
   char lastPower[8] = {};
   char lastRpm[11] = {};
   char lastThrottle[6] = {};
@@ -248,7 +248,7 @@ private:
     char temperature[6];
     char current[11];
     char voltage[8];
-    char battery[5];
+    char battery[6];
     char power[8];
     char rpm[11];
     char throttle[6];

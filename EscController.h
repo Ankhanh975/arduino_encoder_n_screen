@@ -59,6 +59,20 @@ public:
     this->value = constrain(value, 0, 100);
   }
 
+  void setRampRate(uint8_t rampRate) {
+    this->rampRate = constrain(
+      rampRate,
+      MIN_RAMP_RATE,
+      MAX_RAMP_RATE
+    );
+    rampStepQ16 = (
+      static_cast<uint32_t>(maxThrottle) *
+        Q16_ONE *
+        this->rampRate +
+      RAMP_STEPS_FULL_SCALE * DEFAULT_RAMP_RATE / 2
+    ) / (RAMP_STEPS_FULL_SCALE * DEFAULT_RAMP_RATE);
+  }
+
   bool update() {
     if (startupState == StartupState::Idle) {
       return true;
@@ -195,6 +209,9 @@ private:
   };
 
   static const uint32_t Q16_ONE = 65536UL;
+  static const uint8_t MIN_RAMP_RATE = 1;
+  static const uint8_t MAX_RAMP_RATE = 10;
+  static const uint8_t DEFAULT_RAMP_RATE = 5;
   static const unsigned long ESC_RECONNECT_DELAY_MS = 2000;
   static const unsigned long ARMING_DELAY_MS = 1500;
   static const unsigned long TELEMETRY_COMMAND_DURATION_MS = 24;
@@ -206,6 +223,7 @@ private:
   uint16_t minThrottle;
   uint16_t maxThrottle;
   uint32_t rampStepQ16;
+  uint8_t rampRate = DEFAULT_RAMP_RATE;
   uint32_t dshotMinValidThrottleQ16;
   StartupState startupState = StartupState::Idle;
   unsigned long startupStateStartedAt = 0;
