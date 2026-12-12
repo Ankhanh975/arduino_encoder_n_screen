@@ -10,13 +10,6 @@
 
 class EncoderController {
 public:
-  enum class ButtonEvent : uint8_t {
-    None,
-    ShortClick,
-    DoubleClick,
-    LongClick
-  };
-
   EncoderController(int clkPin, int dtPin, int switchPin)
     : clkPin(clkPin),
       dtPin(dtPin),
@@ -31,9 +24,6 @@ public:
     lastButtonReading = HIGH;
     stableButtonState = HIGH;
     lastDebounceTime = 0;
-    longPressReported = false;
-    firstClickAvailable = false;
-    secondClickCandidate = false;
     transitionCount = 0;
     lastDirection = 0;
     unresolvedSkippedTransition = false;
@@ -69,15 +59,10 @@ public:
     updateEncoderState();
   }
 
-  ButtonEvent readButtonEvent() {
+  bool readButtonClick() {
     const bool reading = digitalRead(switchPin);
     const unsigned long now = millis();
-    ButtonEvent event = ButtonEvent::None;
-
-    if (firstClickAvailable && now - firstClickAt >= DOUBLE_CLICK_TIME) {
-      firstClickAvailable = false;
-      secondClickCandidate = false;
-    }
+    bool clicked = false;
 
     if (reading != lastButtonReading) {
       lastDebounceTime = now;
@@ -85,36 +70,13 @@ public:
 
     if (now - lastDebounceTime > DEBOUNCE_TIME && reading != stableButtonState) {
       stableButtonState = reading;
-      if (stableButtonState == LOW) {
-        buttonPressStartedAt = now;
-        longPressReported = false;
-        secondClickCandidate =
-          firstClickAvailable && now - firstClickAt < DOUBLE_CLICK_TIME;
-      } else {
-        if (!longPressReported) {
-          if (secondClickCandidate && firstClickAvailable && now - firstClickAt < DOUBLE_CLICK_TIME) {
-            event = ButtonEvent::DoubleClick;
-            firstClickAvailable = false;
-          } else {
-            event = ButtonEvent::ShortClick;
-            firstClickAvailable = true;
-            firstClickAt = now;
-          }
-        }
-        secondClickCandidate = false;
-        longPressReported = false;
+      if (stableButtonState == HIGH) {
+        clicked = true;
       }
     }
 
-    if (stableButtonState == LOW && !longPressReported && now - buttonPressStartedAt >= LONG_CLICK_TIME) {
-      event = ButtonEvent::LongClick;
-      firstClickAvailable = false;
-      secondClickCandidate = false;
-      longPressReported = true;
-    }
-
     lastButtonReading = reading;
-    return event;
+    return clicked;
   }
 
   bool isButtonHeld() const {
@@ -123,8 +85,6 @@ public:
 
 private:
   static const unsigned long DEBOUNCE_TIME = 30;
-  static const unsigned long DOUBLE_CLICK_TIME = 300;
-  static const unsigned long LONG_CLICK_TIME = 1000;
 
   int clkPin;
   int dtPin;
@@ -136,12 +96,7 @@ private:
   bool interruptMode = false;
   bool lastButtonReading = HIGH;
   bool stableButtonState = HIGH;
-  bool longPressReported = false;
-  bool firstClickAvailable = false;
-  bool secondClickCandidate = false;
   unsigned long lastDebounceTime = 0;
-  unsigned long buttonPressStartedAt = 0;
-  unsigned long firstClickAt = 0;
 
   void updateEncoderState() {
     const uint8_t currentState = readEncoderState();

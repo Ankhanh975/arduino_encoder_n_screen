@@ -1,21 +1,21 @@
 # Arduino Nano Encoder + OLED ESC Controller
 
-This project is a small Arduino sketch for controlling an electronic speed controller (ESC) from a rotary encoder and a compact OLED display. It is designed for a classic 5 V Arduino Nano (ATmega328P) and uses a 128x32 SSD1306 display to show the current throttle and enable state.
+This project is a small Arduino sketch for controlling an electronic speed controller (ESC) from a rotary encoder and a compact OLED display. It is designed for a classic 5 V Arduino Nano (ATmega328P) and uses a 128x32 SSD1306 display.
 
 ## Features
 
 - Rotary encoder-based throttle control from 0 to 100
-- Double-click the button while the fan is off and the display is awake to enter Configure mode. Rotate to select Ramp Rate, Work Out, Demo, or Exit. Click Ramp Rate and rotate to choose a rate from 1 (slowest) to 10 (fastest); click again to save it to EEPROM and return to the menu. The default rate of 5 preserves the original ramp speed. Select Work Out or Demo to edit its duration and start/end throttle values, then select Run; profile settings use defaults again after restart.
+- The OLED has three top-level modes: Menu (fan off), Running, and Lock. Startup opens the menu with RUN selected; click RUN to start the fan. A click while running stops the fan and returns to the menu. The menu list scrolls through RUN, WORK OUT, DEMO, SET, and LOCK. Select SET to open the settings subsection; click RAMP and rotate to choose a rate from 1 (slowest) to 10 (fastest), then click again to save it to EEPROM. Select Work Out or Demo to edit its duration and start/end throttle values, then select Run; profile settings use defaults again after restart.
 - Encoder rotation decoded with pin-change interrupts on Nano pins 2 and 4; skipped intermediate states are inferred from rotation direction, and queued detents are applied before one display refresh
-- Short button click toggles the ESC on/off; a long click locks the fan and turns it off
+- A click starts the fan from RUN or stops it and returns to the menu while running; select LOCK in the menu to turn the fan off and lock the controller
 - Unlock requires holding the button while turning the encoder clockwise once; the OLED prompts “HOLD AND TURN TO UNLOCK” without playing an ESC beep
 - Bidirectional DShot 300 ESC control using the tested ATmega328P driver on pin D8
-- DShot throttle starts at 198 when enabled, then ramps linearly in both directions at 60 Hz; the default ramp rate reaches full throttle in about 2.1 seconds from the starting command
-- OLED dashboard in the existing portrait orientation, showing throttle, ESC temperature, electrical RPM, and a BAT section grouping battery percentage, voltage, current, and estimated electrical power; long values wrap to a second line
+- DShot throttle starts at 198 when enabled, then ramps approximately exponentially in both directions at 60 Hz when RPM is at least 7,000: it moves twice as fast when at least 8 throttle points from the target and half as fast within 3 points. Below 7,000 RPM, it retains the base ramp speed. At the default ramp rate, the base speed spans full throttle in about 2.1 seconds; adaptive scaling changes the actual time.
+- OLED menu while the fan is off, including the calibrated voltage readout, and a running dashboard in the existing portrait orientation showing throttle, ESC temperature, electrical RPM, and a BAT section grouping battery percentage, voltage, current, and estimated electrical power; long values wrap to a second line
 - After 60 seconds of inactivity with the fan off, the controller automatically locks and the OLED turns off; the ATmega328P enters idle sleep while locked and wakes on timer or encoder/button interrupts
 - DShot startup sequence for safe arming and extended telemetry enablement
 - ESC arming runs without blocking encoder/button input; throttle requests are applied after arming completes
-- Work Out linearly transitions between configurable start/end throttle values over a configurable duration, then disables the ESC. Duration is adjustable in 10-second increments (10 seconds to 99 minutes 50 seconds); throttle values are adjustable in 2% increments. Defaults are 5 minutes 40 seconds, 25% start, and 50% end. Settings are held only in RAM and reset after restart. Rotate the encoder during the program to shift the whole profile by 2% per detent; the offset keeps the profile within 0–100%. Short- or double-click to cancel and idle the fan, or long-press to cancel and lock.
+- Work Out linearly transitions between configurable start/end throttle values over a configurable duration, then disables the ESC. Duration is adjustable in 10-second increments (10 seconds to 99 minutes 50 seconds); throttle values are adjustable in 2% increments. Defaults are 5 minutes 40 seconds, 25% start, and 50% end. Settings are held only in RAM and reset after restart. Rotate the encoder during the program to shift the whole profile by 2% per detent; the offset keeps the profile within 0–100%. Click to cancel and idle the fan.
 - Demo runs the same profile behavior with defaults of 15 seconds, 25% start, and 90% end. Its duration is adjustable in 1-second increments; throttle values remain adjustable in 2% increments. Settings are held only in RAM and reset after restart.
 - ESC telemetry is requested on runtime DShot frames at 500 Hz and read continuously; the OLED dashboard refreshes at up to 60 fps, while estimated watts are recalculated at 10 Hz
 - OLED text is rendered with Adafruit GFX and a small SSD1306 I2C driver; only changed page/column regions are sent to the display
@@ -59,11 +59,11 @@ Install these libraries in the Arduino IDE or PlatformIO environment:
 
 1. Upload the sketch to the Arduino Nano.
 2. Power the ESC and display.
-3. Rotate the encoder to adjust the throttle value in 2% steps.
-4. Short-click the encoder button to enable/disable throttle output.
-5. Long-click to lock the fan; this turns it off. After 60 seconds of inactivity with the fan off, the controller automatically locks and the display sleeps. A button click wakes the display; hold the button and turn the encoder clockwise once to unlock. This increases the stored throttle by one step and leaves the fan off without playing a beep.
-6. The OLED displays the throttle setting, enabled state, temperature, and eRPM when unlocked. Battery percentage, voltage, current, and estimated power in watts are grouped under BAT; power is estimated from mechanical RPM.
-7. To run Work Out or Demo, double-click while the fan is off, rotate to the desired mode, and click. Rotate through Time, From, To, Run, and Back. Click a value to edit it, rotate to change it, then click again to finish editing. Work Out duration changes in 10-second increments; Demo duration changes in 1-second increments; both modes adjust throttle values in 2% increments. Select Run to start the countdown and throttle profile. Rotate the encoder during the program to offset the entire profile by 2% per detent. The ESC is disabled when the countdown ends. Short- or double-click to cancel and idle the fan, or long-press to stop and lock.
+3. On startup, the menu is displayed with RUN selected. Click to start the fan.
+4. While running, rotate the encoder to adjust the throttle value in 2% steps. Click to stop and return to the menu.
+5. Select LOCK in the menu to lock the fan; this turns it off. After 60 seconds of inactivity with the fan off, the controller automatically locks and the display sleeps. A button click wakes the display; hold the button and turn the encoder clockwise once to unlock. This increases the stored throttle by one step and leaves the fan off without playing a beep.
+6. The running dashboard displays throttle, temperature, and eRPM. Battery percentage, voltage, current, and estimated power in watts are grouped under BAT; power is estimated from mechanical RPM. The off-state menu replaces the dashboard.
+7. To adjust the ramp rate, select SET from the menu, click RAMP, rotate to choose a rate from 1 to 10, and click to save. To run Work Out or Demo, select the desired item from the menu and click. Rotate through Time, From, To, Run, and Back. Click a value to edit it, rotate to change it, then click again to finish editing. Work Out duration changes in 10-second increments; Demo duration changes in 1-second increments; both modes adjust throttle values in 2% increments. Select Run to start the countdown and throttle profile. Rotate the encoder during the program to offset the entire profile by 2% per detent. The ESC is disabled and the menu returns when the countdown ends. Click to cancel and return to the menu.
 
 ## Notes
 

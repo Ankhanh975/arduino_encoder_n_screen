@@ -108,7 +108,7 @@ private:
   static const uint8_t PACK_CELL_COUNT = 3;
   static const uint16_t VOLTAGE_CALIBRATION_RAW_TENTHS = 218;
   static const uint16_t VOLTAGE_CALIBRATION_PACK_HUNDREDTHS = 1232;
-  static const uint32_t I2C_CLOCK_HZ = 400000;
+  static const uint32_t I2C_CLOCK_HZ = 500000;
   static const uint32_t I2C_TIMEOUT_US = 25000;
   static const unsigned long RECOVERY_INTERVAL = 1000;
   static const unsigned long ESTIMATE_UPDATE_INTERVAL = 100;
@@ -209,6 +209,35 @@ private:
     display.display();
   }
 
+  uint32_t calibratedCellVoltageHundredths() const {
+    const uint16_t rawVoltageTenths =
+      (static_cast<uint16_t>(voltageQuarterVolts) * 25 + 5) / 10;
+    const uint16_t calibrationDenominator =
+      VOLTAGE_CALIBRATION_RAW_TENTHS * PACK_CELL_COUNT;
+    return (
+      static_cast<uint32_t>(rawVoltageTenths) *
+        VOLTAGE_CALIBRATION_PACK_HUNDREDTHS +
+      calibrationDenominator / 2
+    ) / calibrationDenominator;
+  }
+
+  void formatVoltage(char *voltage, size_t size) const {
+    if (!telemetryAvailable) {
+      snprintf(voltage, size, "--V");
+      return;
+    }
+
+    const uint32_t cellVoltageHundredths =
+      calibratedCellVoltageHundredths();
+    snprintf(
+      voltage,
+      size,
+      "%lu.%02luV",
+      static_cast<unsigned long>(cellVoltageHundredths / 100),
+      static_cast<unsigned long>(cellVoltageHundredths % 100)
+    );
+  }
+
   void drawCenteredText(
     const char *text,
     uint8_t textSize,
@@ -242,7 +271,9 @@ private:
       return;
     }
     if (configureController.active()) {
-      if (configureController.draw()) {
+      char menuVoltage[8];
+      formatVoltage(menuVoltage, sizeof(menuVoltage));
+      if (configureController.draw(menuVoltage)) {
         hasRenderedFrame = true;
         lastFrameLocked = false;
         lastFrameConfigureMode = true;
@@ -257,18 +288,11 @@ private:
     char power[8];
     char rpm[11];
     char throttle[6];
+    formatVoltage(voltage, sizeof(voltage));
 
     if (telemetryAvailable) {
-      const uint16_t rawVoltageTenths =
-        (static_cast<uint16_t>(voltageQuarterVolts) * 25 + 5) / 10;
-      const uint16_t calibrationDenominator =
-        VOLTAGE_CALIBRATION_RAW_TENTHS * PACK_CELL_COUNT;
       const uint32_t cellVoltageHundredths =
-        (
-          static_cast<uint32_t>(rawVoltageTenths) *
-            VOLTAGE_CALIBRATION_PACK_HUNDREDTHS +
-          calibrationDenominator / 2
-        ) / calibrationDenominator;
+        calibratedCellVoltageHundredths();
       const uint32_t packVoltageHundredths =
         cellVoltageHundredths * PACK_CELL_COUNT;
       const uint32_t mechanicalRpm =
@@ -311,13 +335,6 @@ private:
       } else {
         snprintf(current, sizeof(current), "--A");
       }
-      snprintf(
-        voltage,
-        sizeof(voltage),
-        "%lu.%02luV",
-        static_cast<unsigned long>(cellVoltageHundredths / 100),
-        static_cast<unsigned long>(cellVoltageHundredths % 100)
-      );
       if (workOutActive) {
         snprintf(
           battery,
@@ -347,7 +364,6 @@ private:
     } else {
       snprintf(temperature, sizeof(temperature), "--");
       snprintf(current, sizeof(current), "--A");
-      snprintf(voltage, sizeof(voltage), "--V");
       snprintf(power, sizeof(power), "--W");
       if (workOutActive) {
         snprintf(

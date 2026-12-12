@@ -59,6 +59,10 @@ public:
     this->value = constrain(value, 0, 100);
   }
 
+  void setElectricalRpm(uint32_t electricalRpm) {
+    this->electricalRpm = electricalRpm;
+  }
+
   void setRampRate(uint8_t rampRate) {
     this->rampRate = constrain(
       rampRate,
@@ -159,10 +163,37 @@ public:
     const uint32_t remaining = currentThrottleQ16 > targetThrottleQ16
       ? currentThrottleQ16 - targetThrottleQ16
       : targetThrottleQ16 - currentThrottleQ16;
+    const uint16_t currentThrottleValue =
+      currentThrottleQ16 / Q16_ONE;
+    const int currentValue =
+      currentThrottleValue <= minThrottle ||
+        maxThrottle <= minThrottle
+          ? 0
+          : map(
+              currentThrottleValue,
+              minThrottle,
+              maxThrottle,
+              0,
+              100
+            );
+    const int targetValue = enabled ? value : 0;
+    const int valueDistance = abs(targetValue - currentValue);
+    uint32_t effectiveRampStepQ16 = rampStepQ16;
+    if (electricalRpm >= MIN_ADAPTIVE_RAMP_ELECTRICAL_RPM) {
+      if (valueDistance >= 8) {
+        effectiveRampStepQ16 *= 2;
+      } else if (valueDistance <= 3) {
+        effectiveRampStepQ16 /= 2;
+        if (effectiveRampStepQ16 == 0) {
+          effectiveRampStepQ16 = 1;
+        }
+      }
+    }
+
     uint32_t stepsToTarget =
-      (remaining + rampStepQ16 - 1) / rampStepQ16;
+      (remaining + effectiveRampStepQ16 - 1) / effectiveRampStepQ16;
     const uint32_t steps = min(elapsedSteps, stepsToTarget);
-    const uint32_t movement = rampStepQ16 * steps;
+    const uint32_t movement = effectiveRampStepQ16 * steps;
 
     if (currentThrottleQ16 < targetThrottleQ16) {
       currentThrottleQ16 =
@@ -217,6 +248,9 @@ private:
   static const unsigned long TELEMETRY_COMMAND_DURATION_MS = 24;
   static const uint32_t RAMP_UPDATE_INTERVAL_US = 16667UL;
   static const uint32_t RAMP_STEPS_FULL_SCALE = 7UL * 60UL / 3UL;
+  static const uint32_t ELECTRICAL_RPM_PER_MECHANICAL_RPM = 3UL;
+  static const uint32_t MIN_ADAPTIVE_RAMP_ELECTRICAL_RPM =
+    7000UL * ELECTRICAL_RPM_PER_MECHANICAL_RPM;
 
   BiDirectionalDShot esc;
   int escPin;
@@ -230,6 +264,7 @@ private:
   int value = 22;
   uint32_t currentThrottleQ16 = 0;
   uint16_t currentThrottleCommand = 0;
+  uint32_t electricalRpm = 0;
   uint32_t lastRampUpdateMicros = 0;
   bool enabled = false;
 };

@@ -3,10 +3,18 @@
 
 #include <Arduino.h>
 #include <EEPROM.h>
+#include <string.h>
 #include "SSD1306Display.h"
 
 class ConfigureController {
 public:
+  enum class Action : uint8_t {
+    None,
+    StartFan,
+    StartWorkOut,
+    Lock
+  };
+
   explicit ConfigureController(SSD1306Display &display)
     : display(display) {}
 
@@ -51,7 +59,9 @@ public:
   void enter() {
     isActive = true;
     selectedItem = 0;
+    selectedSettingsItem = SETTINGS_RAMP_ITEM;
     editing = false;
+    settingsMenu = false;
     workOutSettings = false;
     editingWorkOutSettings = false;
     isDemoSettings = false;
@@ -61,6 +71,7 @@ public:
   void leave() {
     isActive = false;
     editing = false;
+    settingsMenu = false;
     workOutSettings = false;
     editingWorkOutSettings = false;
     invalidate();
@@ -105,6 +116,31 @@ public:
       return true;
     }
 
+    if (settingsMenu) {
+      if (editing) {
+        const int next = constrain(
+          static_cast<int>(editValue) + detents,
+          MIN_RAMP_RATE,
+          MAX_RAMP_RATE
+        );
+        if (next == editValue) {
+          return false;
+        }
+        editValue = static_cast<uint8_t>(next);
+      } else {
+        const int next = constrain(
+          static_cast<int>(selectedSettingsItem) - detents,
+          0,
+          SETTINGS_ITEM_COUNT - 1
+        );
+        if (next == selectedSettingsItem) {
+          return false;
+        }
+        selectedSettingsItem = static_cast<uint8_t>(next);
+      }
+      return true;
+    }
+
     const int limit = editing
       ? MAX_RAMP_RATE
       : MENU_ITEM_COUNT - 1;
@@ -124,9 +160,9 @@ public:
     return true;
   }
 
-  bool click() {
+  Action click() {
     if (!isActive) {
-      return false;
+      return Action::None;
     }
 
     if (workOutSettings) {
@@ -153,7 +189,7 @@ public:
         editingWorkOutSettings = false;
       } else if (selectedWorkOutItem == WORK_OUT_RUN_ITEM) {
         leave();
-        return true;
+        return Action::StartWorkOut;
       } else if (selectedWorkOutItem == WORK_OUT_BACK_ITEM) {
         workOutSettings = false;
       } else {
@@ -172,14 +208,28 @@ public:
         }
         editingWorkOutSettings = true;
       }
-      return false;
+      return Action::None;
     }
 
-    if (editing) {
-      saveValue();
-      editing = false;
-    } else if (selectedItem == EXIT_ITEM) {
+    if (settingsMenu) {
+      if (editing) {
+        saveValue();
+        editing = false;
+      } else if (selectedSettingsItem == SETTINGS_BACK_ITEM) {
+        settingsMenu = false;
+      } else {
+        editValue = rampRate;
+        editing = true;
+      }
+      return Action::None;
+    }
+
+    if (selectedItem == RUN_ITEM) {
       leave();
+      return Action::StartFan;
+    } else if (selectedItem == SETTINGS_ITEM) {
+      settingsMenu = true;
+      selectedSettingsItem = SETTINGS_RAMP_ITEM;
     } else if (selectedItem == WORK_OUT_ITEM) {
       workOutSettings = true;
       isDemoSettings = false;
@@ -192,22 +242,21 @@ public:
       selectedWorkOutItem = WORK_OUT_DURATION_ITEM;
       editingWorkOutSettings = false;
       invalidate();
-    } else {
-      editValue = rampRate;
-      editing = true;
+    } else if (selectedItem == LOCK_ITEM) {
+      return Action::Lock;
     }
-    return false;
+    return Action::None;
   }
 
   void invalidate() {
     hasDrawnFrame = false;
   }
 
-  bool draw() {
+  bool draw(const char *voltage) {
     if (!isActive) {
       return true;
     }
-    if (isFrameUnchanged()) {
+    if (isFrameUnchanged(voltage)) {
       return true;
     }
 
@@ -262,58 +311,74 @@ public:
         selectedWorkOutItem == WORK_OUT_BACK_ITEM ? ">BACK" : " BACK",
         112
       );
-    } else if (editing) {
-      drawCenteredText("EDIT", 6);
-      drawCenteredText("RAMP", 30);
-      drawCenteredText("RATE", 50);
-
-      char valueAndMaximum[7];
-      snprintf(
-        valueAndMaximum,
-        sizeof(valueAndMaximum),
-        "%u/%u",
-        static_cast<unsigned int>(editValue),
-        static_cast<unsigned int>(MAX_RAMP_RATE)
+    } else if (settingsMenu) {
+      drawCenteredText("SETUP", 6);
+      drawCenteredText(
+        selectedSettingsItem == SETTINGS_RAMP_ITEM ? ">RAMP" : " RAMP",
+        32
       );
-      drawCenteredText(valueAndMaximum, 72);
+      if (editing) {
+        char valueAndMaximum[7];
+        snprintf(
+          valueAndMaximum,
+          sizeof(valueAndMaximum),
+          "%u/%u",
+          static_cast<unsigned int>(editValue),
+          static_cast<unsigned int>(MAX_RAMP_RATE)
+        );
+        drawCenteredText(valueAndMaximum, 48);
+      } else {
+        char rampValue[4];
+        snprintf(
+          rampValue,
+          sizeof(rampValue),
+          "%u",
+          static_cast<unsigned int>(rampRate)
+        );
+        drawCenteredText(rampValue, 48);
+      }
+      drawCenteredText(
+        selectedSettingsItem == SETTINGS_BACK_ITEM ? ">BACK" : " BACK",
+        96
+      );
+      drawCenteredText(voltage, 116);
     } else {
       drawCenteredText("MENU", 6);
-      drawCenteredText("RAMP", 28);
-      char rampValue[5];
-      snprintf(
-        rampValue,
-        sizeof(rampValue),
-        "%c%u",
-        selectedItem == RAMP_ITEM ? '>' : ' ',
-        static_cast<unsigned int>(rampRate)
-      );
-      drawCenteredText(rampValue, 40);
-      drawCenteredText(
-        selectedItem == WORK_OUT_ITEM ? ">WORK" : " WORK",
-        62
-      );
-      drawCenteredText("OUT", 70);
-      drawCenteredText(
-        selectedItem == DEMO_ITEM ? ">DEMO" : " DEMO",
-        86
-      );
-      drawCenteredText(selectedItem == EXIT_ITEM ? ">EXIT" : " EXIT", 108);
+      const uint8_t firstVisibleItem =
+        selectedItem >= MENU_VISIBLE_ITEM_COUNT
+          ? selectedItem - MENU_VISIBLE_ITEM_COUNT + 1
+          : 0;
+      for (uint8_t row = 0; row < MENU_VISIBLE_ITEM_COUNT; ++row) {
+        const uint8_t item = firstVisibleItem + row;
+        if (item >= MENU_ITEM_COUNT) {
+          break;
+        }
+        drawMenuItem(item, MENU_LIST_START_Y + row * MENU_ITEM_SPACING);
+      }
+      drawCenteredText(voltage, 116);
     }
 
     if (!display.display()) {
       return false;
     }
 
-    saveDrawnFrame();
+    saveDrawnFrame(voltage);
     return true;
   }
 
 private:
-  static const uint8_t RAMP_ITEM = 0;
+  static const uint8_t RUN_ITEM = 0;
   static const uint8_t WORK_OUT_ITEM = 1;
   static const uint8_t DEMO_ITEM = WORK_OUT_ITEM + 1;
-  static const uint8_t EXIT_ITEM = DEMO_ITEM + 1;
-  static const uint8_t MENU_ITEM_COUNT = EXIT_ITEM + 1;
+  static const uint8_t SETTINGS_ITEM = DEMO_ITEM + 1;
+  static const uint8_t LOCK_ITEM = SETTINGS_ITEM + 1;
+  static const uint8_t MENU_ITEM_COUNT = LOCK_ITEM + 1;
+  static const uint8_t MENU_VISIBLE_ITEM_COUNT = 4;
+  static const uint8_t MENU_LIST_START_Y = 24;
+  static const uint8_t MENU_ITEM_SPACING = 20;
+  static const uint8_t SETTINGS_RAMP_ITEM = 0;
+  static const uint8_t SETTINGS_BACK_ITEM = 1;
+  static const uint8_t SETTINGS_ITEM_COUNT = SETTINGS_BACK_ITEM + 1;
   static const uint8_t WORK_OUT_DURATION_ITEM = 0;
   static const uint8_t WORK_OUT_START_ITEM = 1;
   static const uint8_t WORK_OUT_END_ITEM = 2;
@@ -337,16 +402,20 @@ private:
   uint8_t demoStartPercent = 25;
   uint8_t demoEndPercent = 90;
   uint8_t selectedItem = 0;
+  uint8_t selectedSettingsItem = SETTINGS_RAMP_ITEM;
   uint8_t selectedWorkOutItem = 0;
   uint8_t editValue = 0;
   uint16_t editWorkOutValue = 0;
   bool isActive = false;
   bool editing = false;
+  bool settingsMenu = false;
   bool workOutSettings = false;
   bool editingWorkOutSettings = false;
   bool isDemoSettings = false;
   bool hasDrawnFrame = false;
+  char lastVoltage[8] = {};
   uint8_t lastSelectedItem = 0;
+  uint8_t lastSelectedSettingsItem = 0;
   uint8_t lastSelectedWorkOutItem = 0;
   uint8_t lastRampRate = 0;
   uint16_t lastWorkOutDurationSeconds = 0;
@@ -358,13 +427,16 @@ private:
   uint8_t lastEditValue = 0;
   uint16_t lastEditWorkOutValue = 0;
   bool lastEditing = false;
+  bool lastSettingsMenu = false;
   bool lastWorkOutSettings = false;
   bool lastEditingWorkOutSettings = false;
   bool lastIsDemoSettings = false;
 
-  bool isFrameUnchanged() const {
+  bool isFrameUnchanged(const char *voltage) const {
     return hasDrawnFrame &&
+      strcmp(voltage, lastVoltage) == 0 &&
       selectedItem == lastSelectedItem &&
+      selectedSettingsItem == lastSelectedSettingsItem &&
       selectedWorkOutItem == lastSelectedWorkOutItem &&
       rampRate == lastRampRate &&
       workOutDurationSeconds == lastWorkOutDurationSeconds &&
@@ -376,14 +448,17 @@ private:
       editValue == lastEditValue &&
       editWorkOutValue == lastEditWorkOutValue &&
       editing == lastEditing &&
+      settingsMenu == lastSettingsMenu &&
       workOutSettings == lastWorkOutSettings &&
       editingWorkOutSettings == lastEditingWorkOutSettings &&
       isDemoSettings == lastIsDemoSettings;
   }
 
-  void saveDrawnFrame() {
+  void saveDrawnFrame(const char *voltage) {
     hasDrawnFrame = true;
+    strcpy(lastVoltage, voltage);
     lastSelectedItem = selectedItem;
+    lastSelectedSettingsItem = selectedSettingsItem;
     lastSelectedWorkOutItem = selectedWorkOutItem;
     lastRampRate = rampRate;
     lastWorkOutDurationSeconds = workOutDurationSeconds;
@@ -395,6 +470,7 @@ private:
     lastEditValue = editValue;
     lastEditWorkOutValue = editWorkOutValue;
     lastEditing = editing;
+    lastSettingsMenu = settingsMenu;
     lastWorkOutSettings = workOutSettings;
     lastEditingWorkOutSettings = editingWorkOutSettings;
     lastIsDemoSettings = isDemoSettings;
@@ -446,6 +522,25 @@ private:
     );
     drawCenteredText(selectedLabel, y);
     drawCenteredText(value, y + 8);
+  }
+
+  void drawMenuItem(uint8_t item, int16_t y) {
+    const bool selected = selectedItem == item;
+    const char *label = "";
+    if (item == RUN_ITEM) {
+      label = selected ? ">RUN" : " RUN";
+    } else if (item == WORK_OUT_ITEM) {
+      drawCenteredText(selected ? ">WORK" : " WORK", y);
+      drawCenteredText(" OUT", y + 8);
+      return;
+    } else if (item == DEMO_ITEM) {
+      label = selected ? ">DEMO" : " DEMO";
+    } else if (item == SETTINGS_ITEM) {
+      label = selected ? ">SET" : " SET";
+    } else if (item == LOCK_ITEM) {
+      label = selected ? ">LOCK" : " LOCK";
+    }
+    drawCenteredText(label, y);
   }
 
   void drawCenteredText(const char *text, int16_t y) {

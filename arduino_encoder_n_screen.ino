@@ -59,7 +59,7 @@ uint32_t electricalRpm = 0;
 unsigned long lastInputTime = 0;
 uint32_t lastDisplayRefreshMicros = 0;
 bool displayAsleep = false;
-bool suppressNextButtonEvent = false;
+bool suppressNextButtonClick = false;
 bool workOutActive = false;
 unsigned long workOutStartedAt = 0;
 unsigned long workOutDurationMs = 0;
@@ -107,6 +107,12 @@ void startWorkOut() {
   workOutStartedAt = millis();
   workOutOffset = 0;
   value = workOutStartPercent;
+  enabled = true;
+  escController.setValue(value);
+  escController.setEnabled(true);
+}
+
+void startFan() {
   enabled = true;
   escController.setValue(value);
   escController.setEnabled(true);
@@ -162,10 +168,11 @@ void setup() {
   value = 22;
   enabled = false;
   configureController.begin();
+  configureController.enter();
   escController.setRampRate(configureController.getRampRate());
 
   Wire.begin();
-  Wire.setClock(400000);
+  Wire.setClock(500000);
   Wire.setWireTimeout(25000, true);
 
   encoder.begin();
@@ -183,17 +190,21 @@ void setup() {
 
 void loop() {
   BiDirectionalDShot::Telemetry telemetry;
-  if (escController.readTelemetry(telemetry) && telemetry.crcValid) {
+  const bool telemetryValid =
+    escController.readTelemetry(telemetry) && telemetry.crcValid;
+  if (telemetryValid) {
     telemetryAvailable = true;
     temperatureCelsius = telemetry.temperatureCelsius;
     voltageQuarterVolts = telemetry.voltageQuarterVolts;
     electricalRpm = telemetry.periodMicroseconds > 0
       ? 60000000UL / telemetry.periodMicroseconds
       : 0;
+    escController.setElectricalRpm(electricalRpm);
+  } else {
+    escController.setElectricalRpm(0);
   }
 
-  const EncoderController::ButtonEvent buttonEvent =
-    encoder.readButtonEvent();
+  const bool buttonClick = encoder.readButtonClick();
   const int rotation = encoder.readRotation();
   bool refreshNeeded = false;
   bool workOutFinished = false;
@@ -205,6 +216,7 @@ void loop() {
       value = 22;
       escController.setValue(value);
       escController.setEnabled(false);
+      configureController.enter();
       workOutFinished = true;
       registerInput();
     } else {
@@ -225,7 +237,8 @@ void loop() {
     value = constrain(value, 0, 100);
     escController.setValue(value);
     locked = false;
-    suppressNextButtonEvent = true;
+    configureController.enter();
+    suppressNextButtonClick = true;
     registerInput();
     refreshNeeded = true;
   } else if (workOutActive && rotation != 0 && !displayAsleep) {
@@ -258,7 +271,7 @@ void loop() {
     refreshNeeded = true;
   }
 
-  if (buttonEvent != EncoderController::ButtonEvent::None) {
+  if (buttonClick) {
     const bool wasAsleep = displayAsleep;
     registerInput();
 
@@ -266,62 +279,42 @@ void loop() {
       wakeDisplay();
     }
 
-    if (suppressNextButtonEvent) {
-      suppressNextButtonEvent = false;
+    if (suppressNextButtonClick) {
+      suppressNextButtonClick = false;
     } else if (workOutFinished) {
       refreshNeeded = true;
     } else if (configureController.active()) {
-      if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
-        if (configureController.click()) {
-          startWorkOut();
-        }
-        escController.setRampRate(configureController.getRampRate());
-        refreshNeeded = true;
-      }
-    } else if (workOutActive) {
-      if (
-        buttonEvent == EncoderController::ButtonEvent::LongClick ||
-        buttonEvent == EncoderController::ButtonEvent::ShortClick ||
-        buttonEvent == EncoderController::ButtonEvent::DoubleClick
-      ) {
-        workOutActive = false;
+      const ConfigureController::Action action =
+        configureController.click();
+      if (action == ConfigureController::Action::StartWorkOut) {
+        startWorkOut();
+      } else if (action == ConfigureController::Action::StartFan) {
+        startFan();
+      } else if (action == ConfigureController::Action::Lock) {
+        configureController.leave();
+        locked = true;
         enabled = false;
         value = 22;
         escController.setValue(value);
         escController.setEnabled(false);
-        if (buttonEvent == EncoderController::ButtonEvent::LongClick) {
-          locked = true;
-          escController.stopCommunication();
-        }
+        escController.stopCommunication();
       }
-    } else if (locked) {
-      refreshNeeded = true;
-    } else if (
-      buttonEvent == EncoderController::ButtonEvent::DoubleClick &&
-      !displayAsleep
-    ) {
-      enabled = false;
+      escController.setRampRate(configureController.getRampRate());
+    } else if (workOutActive) {
       workOutActive = false;
+      enabled = false;
       value = 22;
       escController.setValue(value);
       escController.setEnabled(false);
       configureController.enter();
-      registerInput();
+    } else if (locked) {
       refreshNeeded = true;
-    } else if (buttonEvent == EncoderController::ButtonEvent::LongClick) {
-      locked = true;
+    } else {
       enabled = false;
       value = 22;
       escController.setValue(value);
       escController.setEnabled(false);
-      escController.stopCommunication();
-    } else if (buttonEvent == EncoderController::ButtonEvent::ShortClick) {
-      enabled = !enabled;
-      if (!enabled) {
-        value = 22;
-        escController.setValue(value);
-      }
-      escController.setEnabled(enabled);
+      configureController.enter();
     }
     refreshNeeded = true;
   }
