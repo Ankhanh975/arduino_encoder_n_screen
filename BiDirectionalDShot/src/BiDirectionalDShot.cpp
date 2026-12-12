@@ -1,6 +1,7 @@
 #include "BiDirectionalDShot.h"
 
 #include <avr/interrupt.h>
+#include <avr/pgmspace.h>
 #include <util/atomic.h>
 
 #if !defined(__AVR_ATmega328P__) || F_CPU != 16000000UL
@@ -15,14 +16,10 @@ const uint8_t captureBufferSize = 20;
 volatile uint16_t frame;
 volatile uint32_t capturedResponse;
 volatile bool responseAvailable;
-volatile uint8_t capturedDecodedBitCount;
-volatile uint8_t capturedEdgeCount;
-volatile uint16_t capturedEdgeTicks[captureBufferSize];
 bool driverStarted;
 bool invertedSignal;
-uint16_t updateRate;
 uint16_t edgeDurations[captureBufferSize];
-uint8_t durationBits[] = {
+const uint8_t durationBits[] PROGMEM = {
   0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4
 };
 
@@ -119,18 +116,13 @@ void processTelemetryResponse() {
     }
 
     bitValue ^= 0x01;
-    const uint8_t duration = durationBits[edgeDurations[i]];
+    const uint8_t duration = pgm_read_byte(&durationBits[edgeDurations[i]]);
     for(uint8_t j = 0; j < duration && bitCount < 21; ++j) {
       response ^= static_cast<uint32_t>(bitValue) << (20 - bitCount++);
     }
   }
 
   response ^= (response >> 1);
-  capturedDecodedBitCount = bitCount;
-  for(uint8_t i = 0; i < captureBufferSize; ++i) {
-    capturedEdgeTicks[i] = edgeDurations[i];
-  }
-  capturedEdgeCount = capture - edgeDurations;
   capturedResponse = response;
   responseAvailable = true;
 }
@@ -245,14 +237,8 @@ BiDirectionalDShot::BiDirectionalDShot(
     _extendedTelemetry(extendedTelemetry),
     _begun(false),
     _lastPeriodMicroseconds(0),
-    _receivedPackets(0),
-    _successfulPackets(0),
     _temperatureCelsius(0),
-    _voltageQuarterVolts(0),
-    _debug1(0),
-    _debug2(0),
-    _debug3(0),
-    _state(0) {}
+    _voltageQuarterVolts(0) {}
 
 bool BiDirectionalDShot::begin() {
   if(_begun || driverStarted || _pin != dshotPin || !isValidRate(_rate)) {
@@ -260,7 +246,6 @@ bool BiDirectionalDShot::begin() {
   }
 
   invertedSignal = _inverted;
-  updateRate = static_cast<uint16_t>(_rate);
   frame = buildFrame(0, false, invertedSignal);
   responseAvailable = false;
 
@@ -268,7 +253,7 @@ bool BiDirectionalDShot::begin() {
   PORTB = invertedSignal ? B00000001 : B00000000;
 
   driverStarted = true;
-  setupTimer(updateRate);
+  setupTimer(static_cast<uint16_t>(_rate));
   _begun = true;
   return true;
 }
@@ -315,18 +300,10 @@ bool BiDirectionalDShot::readTelemetry(Telemetry& telemetry) {
 
   uint32_t response;
   bool available;
-  uint8_t decodedBitCount;
-  uint8_t edgeCount;
-  uint16_t edgeTicks[CaptureTickCount];
   ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
     available = responseAvailable;
     if(available) {
       response = capturedResponse;
-      decodedBitCount = capturedDecodedBitCount;
-      edgeCount = capturedEdgeCount;
-      for(uint8_t i = 0; i < CaptureTickCount; ++i) {
-        edgeTicks[i] = capturedEdgeTicks[i];
-      }
       responseAvailable = false;
     }
   }
@@ -341,11 +318,6 @@ bool BiDirectionalDShot::readTelemetry(Telemetry& telemetry) {
   const uint8_t expectedCrc = calculateCrc(value, _inverted);
   const bool crcValid = mappingValid && crc == expectedCrc;
 
-  ++_receivedPackets;
-  if(crcValid) {
-    ++_successfulPackets;
-  }
-
   const uint32_t periodBase = value & 0x01FF;
   const uint8_t periodShift = (value >> 9) & 0x07;
   uint32_t periodMicroseconds = periodBase << periodShift;
@@ -356,10 +328,6 @@ bool BiDirectionalDShot::readTelemetry(Telemetry& telemetry) {
       switch(packageType) {
         case 0x02: _temperatureCelsius = periodBase; break;
         case 0x04: _voltageQuarterVolts = periodBase; break;
-        case 0x08: _debug1 = periodBase; break;
-        case 0x0A: _debug2 = periodBase; break;
-        case 0x0C: _debug3 = periodBase; break;
-        case 0x0E: _state = periodBase; break;
       }
       periodMicroseconds = _lastPeriodMicroseconds;
     } else {
@@ -369,25 +337,9 @@ bool BiDirectionalDShot::readTelemetry(Telemetry& telemetry) {
     _lastPeriodMicroseconds = periodMicroseconds;
   }
 
-  telemetry.rawResponse = response;
   telemetry.periodMicroseconds = periodMicroseconds;
-  telemetry.receivedPackets = _receivedPackets;
-  telemetry.successfulPackets = _successfulPackets;
-  telemetry.value = value;
-  telemetry.crc = crc;
-  telemetry.expectedCrc = expectedCrc;
   telemetry.temperatureCelsius = _temperatureCelsius;
   telemetry.voltageQuarterVolts = _voltageQuarterVolts;
-  telemetry.debug1 = _debug1;
-  telemetry.debug2 = _debug2;
-  telemetry.debug3 = _debug3;
-  telemetry.state = _state;
-  telemetry.gcrValid = mappingValid;
   telemetry.crcValid = crcValid;
-  telemetry.decodedBitCount = decodedBitCount;
-  telemetry.captureCount = edgeCount;
-  for(uint8_t i = 0; i < CaptureTickCount; ++i) {
-    telemetry.captureTicks[i] = edgeTicks[i];
-  }
   return true;
 }

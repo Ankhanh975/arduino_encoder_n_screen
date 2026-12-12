@@ -39,9 +39,7 @@ public:
     unresolvedSkippedTransition = false;
 
 #if defined(__AVR_ATmega328P__)
-    if (clkPin >= 0 && clkPin <= 7 &&
-        dtPin >= 0 && dtPin <= 7 &&
-        switchPin >= 0 && switchPin <= 7) {
+    if (clkPin >= 0 && clkPin <= 7 && dtPin >= 0 && dtPin <= 7 && switchPin >= 0 && switchPin <= 7) {
       const uint8_t pinChangeMask =
         _BV(clkPin) | _BV(dtPin) | _BV(switchPin);
       PCMSK2 |= pinChangeMask;
@@ -76,8 +74,7 @@ public:
     const unsigned long now = millis();
     ButtonEvent event = ButtonEvent::None;
 
-    if (firstClickAvailable &&
-        now - firstClickAt >= DOUBLE_CLICK_TIME) {
+    if (firstClickAvailable && now - firstClickAt >= DOUBLE_CLICK_TIME) {
       firstClickAvailable = false;
       secondClickCandidate = false;
     }
@@ -86,20 +83,16 @@ public:
       lastDebounceTime = now;
     }
 
-    if (now - lastDebounceTime > DEBOUNCE_TIME &&
-        reading != stableButtonState) {
+    if (now - lastDebounceTime > DEBOUNCE_TIME && reading != stableButtonState) {
       stableButtonState = reading;
       if (stableButtonState == LOW) {
         buttonPressStartedAt = now;
         longPressReported = false;
         secondClickCandidate =
-          firstClickAvailable &&
-          now - firstClickAt < DOUBLE_CLICK_TIME;
+          firstClickAvailable && now - firstClickAt < DOUBLE_CLICK_TIME;
       } else {
         if (!longPressReported) {
-          if (secondClickCandidate &&
-              firstClickAvailable &&
-              now - firstClickAt < DOUBLE_CLICK_TIME) {
+          if (secondClickCandidate && firstClickAvailable && now - firstClickAt < DOUBLE_CLICK_TIME) {
             event = ButtonEvent::DoubleClick;
             firstClickAvailable = false;
           } else {
@@ -113,9 +106,7 @@ public:
       }
     }
 
-    if (stableButtonState == LOW &&
-        !longPressReported &&
-        now - buttonPressStartedAt >= LONG_CLICK_TIME) {
+    if (stableButtonState == LOW && !longPressReported && now - buttonPressStartedAt >= LONG_CLICK_TIME) {
       event = ButtonEvent::LongClick;
       firstClickAvailable = false;
       secondClickCandidate = false;
@@ -166,8 +157,7 @@ private:
           unresolvedSkippedTransition = false;
         }
         lastDirection = direction;
-      } else if ((lastEncoderState ^ currentState) == 0x03 &&
-                 lastDirection != 0) {
+      } else if ((lastEncoderState ^ currentState) == 0x03 && lastDirection != 0) {
         direction = lastDirection;
         transitionMagnitude = 2;
       } else if ((lastEncoderState ^ currentState) == 0x03) {
@@ -187,11 +177,9 @@ private:
 
   uint8_t readEncoderState() const {
 #if defined(__AVR_ATmega328P__)
-    if (clkPin >= 0 && clkPin <= 7 &&
-        dtPin >= 0 && dtPin <= 7) {
+    if (clkPin >= 0 && clkPin <= 7 && dtPin >= 0 && dtPin <= 7) {
       const uint8_t portState = PIND;
-      return (((portState >> clkPin) & 1) << 1) |
-             ((portState >> dtPin) & 1);
+      return (((portState >> clkPin) & 1) << 1) | ((portState >> dtPin) & 1);
     }
 #endif
     return (digitalRead(clkPin) << 1) | digitalRead(dtPin);
@@ -199,19 +187,12 @@ private:
 
   int transitionDirection(
     uint8_t previousState,
-    uint8_t currentState
-  ) const {
-    if ((previousState == 3 && currentState == 1) ||
-        (previousState == 1 && currentState == 0) ||
-        (previousState == 0 && currentState == 2) ||
-        (previousState == 2 && currentState == 3)) {
+    uint8_t currentState) const {
+    if ((previousState == 3 && currentState == 1) || (previousState == 1 && currentState == 0) || (previousState == 0 && currentState == 2) || (previousState == 2 && currentState == 3)) {
       return 1;
     }
 
-    if ((previousState == 1 && currentState == 3) ||
-        (previousState == 0 && currentState == 1) ||
-        (previousState == 2 && currentState == 0) ||
-        (previousState == 3 && currentState == 2)) {
+    if ((previousState == 1 && currentState == 3) || (previousState == 0 && currentState == 1) || (previousState == 2 && currentState == 0) || (previousState == 3 && currentState == 2)) {
       return -1;
     }
 
