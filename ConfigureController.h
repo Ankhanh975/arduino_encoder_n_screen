@@ -27,15 +27,21 @@ public:
   }
 
   uint16_t getWorkOutDurationSeconds() const {
-    return workOutDurationSeconds;
+    return isDemoSettings
+      ? demoDurationSeconds
+      : workOutDurationSeconds;
   }
 
   uint8_t getWorkOutStartPercent() const {
-    return workOutStartPercent;
+    return isDemoSettings
+      ? demoStartPercent
+      : workOutStartPercent;
   }
 
   uint8_t getWorkOutEndPercent() const {
-    return workOutEndPercent;
+    return isDemoSettings
+      ? demoEndPercent
+      : workOutEndPercent;
   }
 
   bool active() const {
@@ -48,6 +54,7 @@ public:
     editing = false;
     workOutSettings = false;
     editingWorkOutSettings = false;
+    isDemoSettings = false;
     invalidate();
   }
 
@@ -68,8 +75,11 @@ public:
       if (editingWorkOutSettings) {
         const int next = selectedWorkOutItem == WORK_OUT_DURATION_ITEM
           ? constrain(
-              static_cast<int>(editWorkOutValue) + detents * 10,
-              MIN_WORK_OUT_DURATION_SECONDS,
+              static_cast<int>(editWorkOutValue) +
+                detents * (isDemoSettings ? 1 : 10),
+              isDemoSettings
+                ? MIN_DEMO_DURATION_SECONDS
+                : MIN_WORK_OUT_DURATION_SECONDS,
               MAX_WORK_OUT_DURATION_SECONDS
             )
           : constrain(
@@ -122,11 +132,23 @@ public:
     if (workOutSettings) {
       if (editingWorkOutSettings) {
         if (selectedWorkOutItem == WORK_OUT_DURATION_ITEM) {
-          workOutDurationSeconds = editWorkOutValue;
+          if (isDemoSettings) {
+            demoDurationSeconds = editWorkOutValue;
+          } else {
+            workOutDurationSeconds = editWorkOutValue;
+          }
         } else if (selectedWorkOutItem == WORK_OUT_START_ITEM) {
-          workOutStartPercent = static_cast<uint8_t>(editWorkOutValue);
+          if (isDemoSettings) {
+            demoStartPercent = static_cast<uint8_t>(editWorkOutValue);
+          } else {
+            workOutStartPercent = static_cast<uint8_t>(editWorkOutValue);
+          }
         } else {
-          workOutEndPercent = static_cast<uint8_t>(editWorkOutValue);
+          if (isDemoSettings) {
+            demoEndPercent = static_cast<uint8_t>(editWorkOutValue);
+          } else {
+            workOutEndPercent = static_cast<uint8_t>(editWorkOutValue);
+          }
         }
         editingWorkOutSettings = false;
       } else if (selectedWorkOutItem == WORK_OUT_RUN_ITEM) {
@@ -136,11 +158,17 @@ public:
         workOutSettings = false;
       } else {
         if (selectedWorkOutItem == WORK_OUT_DURATION_ITEM) {
-          editWorkOutValue = workOutDurationSeconds;
+          editWorkOutValue = isDemoSettings
+            ? demoDurationSeconds
+            : workOutDurationSeconds;
         } else if (selectedWorkOutItem == WORK_OUT_START_ITEM) {
-          editWorkOutValue = workOutStartPercent;
+          editWorkOutValue = isDemoSettings
+            ? demoStartPercent
+            : workOutStartPercent;
         } else {
-          editWorkOutValue = workOutEndPercent;
+          editWorkOutValue = isDemoSettings
+            ? demoEndPercent
+            : workOutEndPercent;
         }
         editingWorkOutSettings = true;
       }
@@ -154,6 +182,13 @@ public:
       leave();
     } else if (selectedItem == WORK_OUT_ITEM) {
       workOutSettings = true;
+      isDemoSettings = false;
+      selectedWorkOutItem = WORK_OUT_DURATION_ITEM;
+      editingWorkOutSettings = false;
+      invalidate();
+    } else if (selectedItem == DEMO_ITEM) {
+      workOutSettings = true;
+      isDemoSettings = true;
       selectedWorkOutItem = WORK_OUT_DURATION_ITEM;
       editingWorkOutSettings = false;
       invalidate();
@@ -179,7 +214,7 @@ public:
     display.clearDisplay();
     display.setTextColor(SSD1306Display::WHITE, SSD1306Display::BLACK);
     if (workOutSettings) {
-      drawCenteredText("WORK", 0);
+      drawCenteredText(isDemoSettings ? "DEMO" : "WORK", 0);
       drawWorkOutSetting(
         "TIME",
         WORK_OUT_DURATION_ITEM,
@@ -187,7 +222,9 @@ public:
           editingWorkOutSettings &&
               selectedWorkOutItem == WORK_OUT_DURATION_ITEM
             ? editWorkOutValue
-            : workOutDurationSeconds
+            : (isDemoSettings
+                ? demoDurationSeconds
+                : workOutDurationSeconds)
         ),
         16
       );
@@ -198,7 +235,9 @@ public:
           editingWorkOutSettings &&
               selectedWorkOutItem == WORK_OUT_START_ITEM
             ? editWorkOutValue
-            : workOutStartPercent
+            : (isDemoSettings
+                ? demoStartPercent
+                : workOutStartPercent)
         ),
         40
       );
@@ -209,7 +248,9 @@ public:
           editingWorkOutSettings &&
               selectedWorkOutItem == WORK_OUT_END_ITEM
             ? editWorkOutValue
-            : workOutEndPercent
+            : (isDemoSettings
+                ? demoEndPercent
+                : workOutEndPercent)
         ),
         64
       );
@@ -252,7 +293,11 @@ public:
         62
       );
       drawCenteredText("OUT", 70);
-      drawCenteredText(selectedItem == EXIT_ITEM ? ">EXIT" : " EXIT", 94);
+      drawCenteredText(
+        selectedItem == DEMO_ITEM ? ">DEMO" : " DEMO",
+        86
+      );
+      drawCenteredText(selectedItem == EXIT_ITEM ? ">EXIT" : " EXIT", 108);
     }
 
     if (!display.display()) {
@@ -266,7 +311,8 @@ public:
 private:
   static const uint8_t RAMP_ITEM = 0;
   static const uint8_t WORK_OUT_ITEM = 1;
-  static const uint8_t EXIT_ITEM = WORK_OUT_ITEM + 1;
+  static const uint8_t DEMO_ITEM = WORK_OUT_ITEM + 1;
+  static const uint8_t EXIT_ITEM = DEMO_ITEM + 1;
   static const uint8_t MENU_ITEM_COUNT = EXIT_ITEM + 1;
   static const uint8_t WORK_OUT_DURATION_ITEM = 0;
   static const uint8_t WORK_OUT_START_ITEM = 1;
@@ -278,6 +324,7 @@ private:
   static const uint8_t MAX_RAMP_RATE = 10;
   static const uint8_t DEFAULT_RAMP_RATE = 5;
   static const uint16_t MIN_WORK_OUT_DURATION_SECONDS = 10;
+  static const uint16_t MIN_DEMO_DURATION_SECONDS = 1;
   static const uint16_t MAX_WORK_OUT_DURATION_SECONDS = 5990;
   static const int EEPROM_RAMP_RATE_ADDRESS = 2;
 
@@ -286,6 +333,9 @@ private:
   uint16_t workOutDurationSeconds = 340;
   uint8_t workOutStartPercent = 25;
   uint8_t workOutEndPercent = 50;
+  uint16_t demoDurationSeconds = 15;
+  uint8_t demoStartPercent = 25;
+  uint8_t demoEndPercent = 90;
   uint8_t selectedItem = 0;
   uint8_t selectedWorkOutItem = 0;
   uint8_t editValue = 0;
@@ -294,6 +344,7 @@ private:
   bool editing = false;
   bool workOutSettings = false;
   bool editingWorkOutSettings = false;
+  bool isDemoSettings = false;
   bool hasDrawnFrame = false;
   uint8_t lastSelectedItem = 0;
   uint8_t lastSelectedWorkOutItem = 0;
@@ -301,11 +352,15 @@ private:
   uint16_t lastWorkOutDurationSeconds = 0;
   uint8_t lastWorkOutStartPercent = 0;
   uint8_t lastWorkOutEndPercent = 0;
+  uint16_t lastDemoDurationSeconds = 0;
+  uint8_t lastDemoStartPercent = 0;
+  uint8_t lastDemoEndPercent = 0;
   uint8_t lastEditValue = 0;
   uint16_t lastEditWorkOutValue = 0;
   bool lastEditing = false;
   bool lastWorkOutSettings = false;
   bool lastEditingWorkOutSettings = false;
+  bool lastIsDemoSettings = false;
 
   bool isFrameUnchanged() const {
     return hasDrawnFrame &&
@@ -315,11 +370,15 @@ private:
       workOutDurationSeconds == lastWorkOutDurationSeconds &&
       workOutStartPercent == lastWorkOutStartPercent &&
       workOutEndPercent == lastWorkOutEndPercent &&
+      demoDurationSeconds == lastDemoDurationSeconds &&
+      demoStartPercent == lastDemoStartPercent &&
+      demoEndPercent == lastDemoEndPercent &&
       editValue == lastEditValue &&
       editWorkOutValue == lastEditWorkOutValue &&
       editing == lastEditing &&
       workOutSettings == lastWorkOutSettings &&
-      editingWorkOutSettings == lastEditingWorkOutSettings;
+      editingWorkOutSettings == lastEditingWorkOutSettings &&
+      isDemoSettings == lastIsDemoSettings;
   }
 
   void saveDrawnFrame() {
@@ -330,11 +389,15 @@ private:
     lastWorkOutDurationSeconds = workOutDurationSeconds;
     lastWorkOutStartPercent = workOutStartPercent;
     lastWorkOutEndPercent = workOutEndPercent;
+    lastDemoDurationSeconds = demoDurationSeconds;
+    lastDemoStartPercent = demoStartPercent;
+    lastDemoEndPercent = demoEndPercent;
     lastEditValue = editValue;
     lastEditWorkOutValue = editWorkOutValue;
     lastEditing = editing;
     lastWorkOutSettings = workOutSettings;
     lastEditingWorkOutSettings = editingWorkOutSettings;
+    lastIsDemoSettings = isDemoSettings;
   }
 
   void saveValue() {

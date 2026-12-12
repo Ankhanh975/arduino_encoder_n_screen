@@ -5,7 +5,7 @@ This project is a small Arduino sketch for controlling an electronic speed contr
 ## Features
 
 - Rotary encoder-based throttle control from 0 to 100
-- Double-click the button while the fan is off and the display is awake to enter Configure mode. Rotate to select Ramp Rate, Work Out, or Exit. Click Ramp Rate and rotate to choose a rate from 1 (slowest) to 10 (fastest); click again to save it to EEPROM and return to the menu. The default rate of 5 preserves the original ramp speed. Select Work Out to edit its duration and start/end throttle values, then select Run; workout settings use defaults again after restart.
+- Double-click the button while the fan is off and the display is awake to enter Configure mode. Rotate to select Ramp Rate, Work Out, Demo, or Exit. Click Ramp Rate and rotate to choose a rate from 1 (slowest) to 10 (fastest); click again to save it to EEPROM and return to the menu. The default rate of 5 preserves the original ramp speed. Select Work Out or Demo to edit its duration and start/end throttle values, then select Run; profile settings use defaults again after restart.
 - Encoder rotation decoded with pin-change interrupts on Nano pins 2 and 4; skipped intermediate states are inferred from rotation direction, and queued detents are applied before one display refresh
 - Short button click toggles the ESC on/off; a long click locks the fan and turns it off
 - Unlock requires holding the button while turning the encoder clockwise once; the OLED prompts “HOLD AND TURN TO UNLOCK” without playing an ESC beep
@@ -16,6 +16,7 @@ This project is a small Arduino sketch for controlling an electronic speed contr
 - DShot startup sequence for safe arming and extended telemetry enablement
 - ESC arming runs without blocking encoder/button input; throttle requests are applied after arming completes
 - Work Out linearly transitions between configurable start/end throttle values over a configurable duration, then disables the ESC. Duration is adjustable in 10-second increments (10 seconds to 99 minutes 50 seconds); throttle values are adjustable in 2% increments. Defaults are 5 minutes 40 seconds, 25% start, and 50% end. Settings are held only in RAM and reset after restart. Rotate the encoder during the program to shift the whole profile by 2% per detent; the offset keeps the profile within 0–100%. Short- or double-click to cancel and idle the fan, or long-press to cancel and lock.
+- Demo runs the same profile behavior with defaults of 15 seconds, 25% start, and 90% end. Its duration is adjustable in 1-second increments; throttle values remain adjustable in 2% increments. Settings are held only in RAM and reset after restart.
 - ESC telemetry is requested on runtime DShot frames at 500 Hz and read continuously; the OLED dashboard refreshes at up to 60 fps, while estimated watts are recalculated at 10 Hz
 - OLED text is rendered with Adafruit GFX and a small SSD1306 I2C driver; only changed page/column regions are sent to the display
 - Current is estimated as electrical power divided by calibrated total pack voltage; it no longer uses ESC current telemetry
@@ -62,7 +63,7 @@ Install these libraries in the Arduino IDE or PlatformIO environment:
 4. Short-click the encoder button to enable/disable throttle output.
 5. Long-click to lock the fan; this turns it off. After 60 seconds of inactivity with the fan off, the controller automatically locks and the display sleeps. A button click wakes the display; hold the button and turn the encoder clockwise once to unlock. This increases the stored throttle by one step and leaves the fan off without playing a beep.
 6. The OLED displays the throttle setting, enabled state, temperature, and eRPM when unlocked. Battery percentage, voltage, current, and estimated power in watts are grouped under BAT; power is estimated from mechanical RPM.
-7. To run Work Out, double-click while the fan is off, rotate to Work Out, and click. Rotate through Time, From, To, Run, and Back. Click a value to edit it, rotate to change it, then click again to finish editing; duration changes in 10-second increments and throttle values in 2% increments. Select Run to start the countdown and throttle profile. Rotate the encoder during the program to offset the entire profile by 2% per detent. The ESC is disabled when the countdown ends. Short- or double-click to cancel and idle the fan, or long-press to stop and lock.
+7. To run Work Out or Demo, double-click while the fan is off, rotate to the desired mode, and click. Rotate through Time, From, To, Run, and Back. Click a value to edit it, rotate to change it, then click again to finish editing. Work Out duration changes in 10-second increments; Demo duration changes in 1-second increments; both modes adjust throttle values in 2% increments. Select Run to start the countdown and throttle profile. Rotate the encoder during the program to offset the entire profile by 2% per detent. The ESC is disabled when the countdown ends. Short- or double-click to cancel and idle the fan, or long-press to stop and lock.
 
 ## Notes
 
