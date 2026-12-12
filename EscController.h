@@ -71,9 +71,6 @@ public:
         this->rampRate +
       RAMP_STEPS_FULL_SCALE * DEFAULT_RAMP_RATE / 2
     ) / (RAMP_STEPS_FULL_SCALE * DEFAULT_RAMP_RATE);
-    if (rampDurationSteps > 0) {
-      beginRamp(rampTargetThrottleQ16);
-    }
   }
 
   bool update() {
@@ -96,10 +93,6 @@ public:
       startupStateStartedAt = armingNow;
       currentThrottleQ16 = 0;
       currentThrottleCommand = 0;
-      rampStartThrottleQ16 = 0;
-      rampTargetThrottleQ16 = 0;
-      rampDurationSteps = 0;
-      rampElapsedSteps = 0;
       lastRampUpdateMicros = micros();
       return true;
     }
@@ -128,10 +121,6 @@ public:
 
       currentThrottleQ16 = 0;
       currentThrottleCommand = 0;
-      rampStartThrottleQ16 = 0;
-      rampTargetThrottleQ16 = 0;
-      rampDurationSteps = 0;
-      rampElapsedSteps = 0;
       lastRampUpdateMicros = micros();
       startupState = StartupState::Ready;
       return true;
@@ -167,35 +156,24 @@ public:
       return true;
     }
 
-    if (targetThrottleQ16 != rampTargetThrottleQ16) {
-      beginRamp(targetThrottleQ16);
-    }
+    const uint32_t remaining = currentThrottleQ16 > targetThrottleQ16
+      ? currentThrottleQ16 - targetThrottleQ16
+      : targetThrottleQ16 - currentThrottleQ16;
+    uint32_t stepsToTarget =
+      (remaining + rampStepQ16 - 1) / rampStepQ16;
+    const uint32_t steps = min(elapsedSteps, stepsToTarget);
+    const uint32_t movement = rampStepQ16 * steps;
 
-    if (rampDurationSteps > 0) {
-      const uint32_t stepsRemaining =
-        rampDurationSteps - rampElapsedSteps;
-      rampElapsedSteps = elapsedSteps >= stepsRemaining
-        ? rampDurationSteps
-        : rampElapsedSteps + elapsedSteps;
-      if (rampElapsedSteps >= rampDurationSteps) {
-        currentThrottleQ16 = rampTargetThrottleQ16;
-        rampDurationSteps = 0;
-      } else {
-        const uint32_t progressQ16 = exponentialProgressQ16(
-          rampElapsedSteps,
-          rampDurationSteps
-        );
-        const uint32_t delta = rampStartThrottleQ16 > rampTargetThrottleQ16
-          ? rampStartThrottleQ16 - rampTargetThrottleQ16
-          : rampTargetThrottleQ16 - rampStartThrottleQ16;
-        const uint32_t movement =
-          (delta / Q16_ONE) * progressQ16 +
-          (delta % Q16_ONE) * progressQ16 / Q16_ONE;
-        currentThrottleQ16 =
-          rampStartThrottleQ16 < rampTargetThrottleQ16
-            ? rampStartThrottleQ16 + movement
-            : rampStartThrottleQ16 - movement;
-      }
+    if (currentThrottleQ16 < targetThrottleQ16) {
+      currentThrottleQ16 =
+        movement >= remaining
+          ? targetThrottleQ16
+          : currentThrottleQ16 + movement;
+    } else if (currentThrottleQ16 > targetThrottleQ16) {
+      currentThrottleQ16 =
+        movement >= remaining
+          ? targetThrottleQ16
+          : currentThrottleQ16 - movement;
     }
 
     const uint16_t nextThrottleCommand =
@@ -222,34 +200,6 @@ public:
   }
 
 private:
-  void beginRamp(uint32_t targetThrottleQ16) {
-    rampStartThrottleQ16 = currentThrottleQ16;
-    rampTargetThrottleQ16 = targetThrottleQ16;
-    const uint32_t distance = rampStartThrottleQ16 > rampTargetThrottleQ16
-      ? rampStartThrottleQ16 - rampTargetThrottleQ16
-      : rampTargetThrottleQ16 - rampStartThrottleQ16;
-    rampDurationSteps =
-      (distance + rampStepQ16 - 1) / rampStepQ16;
-    rampElapsedSteps = 0;
-  }
-
-  uint32_t exponentialProgressQ16(
-    uint32_t elapsedSteps,
-    uint32_t durationSteps
-  ) const {
-    static const uint16_t curve[] = {
-      0, 14767, 26267, 35224, 42199, 47631, 51862, 55157, 57723,
-      59721, 61278, 62490, 63434, 64169, 64742, 65188, 65535
-    };
-    const uint32_t scaledStep = elapsedSteps * EXPONENTIAL_CURVE_SEGMENTS;
-    const uint8_t segment =
-      static_cast<uint8_t>(scaledStep / durationSteps);
-    const uint32_t segmentRemainder = scaledStep % durationSteps;
-    return curve[segment] +
-      (curve[segment + 1] - curve[segment]) *
-        segmentRemainder / durationSteps;
-  }
-
   enum class StartupState : uint8_t {
     Idle,
     WaitingToReconnect,
@@ -267,7 +217,6 @@ private:
   static const unsigned long TELEMETRY_COMMAND_DURATION_MS = 24;
   static const uint32_t RAMP_UPDATE_INTERVAL_US = 16667UL;
   static const uint32_t RAMP_STEPS_FULL_SCALE = 7UL * 60UL / 3UL;
-  static const uint8_t EXPONENTIAL_CURVE_SEGMENTS = 16;
 
   BiDirectionalDShot esc;
   int escPin;
@@ -276,10 +225,6 @@ private:
   uint32_t rampStepQ16;
   uint8_t rampRate = DEFAULT_RAMP_RATE;
   uint32_t dshotMinValidThrottleQ16;
-  uint32_t rampStartThrottleQ16 = 0;
-  uint32_t rampTargetThrottleQ16 = 0;
-  uint32_t rampDurationSteps = 0;
-  uint32_t rampElapsedSteps = 0;
   StartupState startupState = StartupState::Idle;
   unsigned long startupStateStartedAt = 0;
   int value = 22;

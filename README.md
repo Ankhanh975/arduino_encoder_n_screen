@@ -10,7 +10,7 @@ This project is a small Arduino sketch for controlling an electronic speed contr
 - Short button click toggles the ESC on/off; a long click locks the fan and turns it off
 - Unlock requires holding the button while turning the encoder clockwise once; the OLED prompts “HOLD AND TURN TO UNLOCK” without playing an ESC beep
 - Bidirectional DShot 300 ESC control using the tested ATmega328P driver on pin D8
-- DShot throttle starts at 198 when enabled, then ramps exponentially in both directions at 60 Hz; the default ramp rate reaches full throttle in about 2.1 seconds from the starting command
+- DShot throttle starts at 198 when enabled, then ramps linearly in both directions at 60 Hz; the default ramp rate reaches full throttle in about 2.1 seconds from the starting command
 - OLED dashboard in the existing portrait orientation, showing throttle, ESC temperature, electrical RPM, and a BAT section grouping battery percentage, voltage, current, and estimated electrical power; long values wrap to a second line
 - After 60 seconds of inactivity with the fan off, the controller automatically locks and the OLED turns off; the ATmega328P enters idle sleep while locked and wakes on timer or encoder/button interrupts
 - DShot startup sequence for safe arming and extended telemetry enablement
