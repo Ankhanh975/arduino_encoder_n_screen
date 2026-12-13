@@ -263,7 +263,10 @@ public:
     display.clearDisplay();
     display.setTextColor(SSD1306Display::WHITE, SSD1306Display::BLACK);
     if (workOutSettings) {
-      drawCenteredText(isDemoSettings ? "DEMO" : "WORK", 0);
+      drawCenteredText(
+        isDemoSettings ? "DEMO" : "WORK",
+        WORK_OUT_SETTINGS_TITLE_Y
+      );
       drawWorkOutSetting(
         "TIME",
         WORK_OUT_DURATION_ITEM,
@@ -275,7 +278,7 @@ public:
                 ? demoDurationSeconds
                 : workOutDurationSeconds)
         ),
-        16
+        WORK_OUT_SETTINGS_FIRST_ROW_Y
       );
       drawWorkOutSetting(
         "FROM",
@@ -288,7 +291,7 @@ public:
                 ? demoStartPercent
                 : workOutStartPercent)
         ),
-        40
+        WORK_OUT_SETTINGS_FIRST_ROW_Y + WORK_OUT_SETTINGS_ROW_SPACING
       );
       drawWorkOutSetting(
         "TO",
@@ -301,15 +304,19 @@ public:
                 ? demoEndPercent
                 : workOutEndPercent)
         ),
-        64
+        WORK_OUT_SETTINGS_FIRST_ROW_Y +
+          2 * WORK_OUT_SETTINGS_ROW_SPACING
       );
       drawCenteredText(
         selectedWorkOutItem == WORK_OUT_RUN_ITEM ? ">RUN" : " RUN",
-        96
+        WORK_OUT_SETTINGS_FIRST_ROW_Y +
+          3 * WORK_OUT_SETTINGS_ROW_SPACING
       );
       drawCenteredText(
         selectedWorkOutItem == WORK_OUT_BACK_ITEM ? ">BACK" : " BACK",
-        112
+        WORK_OUT_SETTINGS_FIRST_ROW_Y +
+          3 * WORK_OUT_SETTINGS_ROW_SPACING +
+          WORK_OUT_SETTINGS_ACTION_SPACING
       );
     } else if (settingsMenu) {
       drawCenteredText("SETUP", 6);
@@ -353,7 +360,7 @@ public:
         if (item >= MENU_ITEM_COUNT) {
           break;
         }
-        drawMenuItem(item, MENU_LIST_START_Y + row * MENU_ITEM_SPACING);
+        drawMenuItem(item, MENU_LIST_START_Y + row * MENU_ROW_HEIGHT);
       }
       drawCenteredText(voltage, 116);
     }
@@ -370,12 +377,17 @@ private:
   static const uint8_t RUN_ITEM = 0;
   static const uint8_t WORK_OUT_ITEM = 1;
   static const uint8_t DEMO_ITEM = WORK_OUT_ITEM + 1;
-  static const uint8_t SETTINGS_ITEM = DEMO_ITEM + 1;
-  static const uint8_t LOCK_ITEM = SETTINGS_ITEM + 1;
-  static const uint8_t MENU_ITEM_COUNT = LOCK_ITEM + 1;
+  static const uint8_t LOCK_ITEM = DEMO_ITEM + 1;
+  static const uint8_t SETTINGS_ITEM = LOCK_ITEM + 1;
+  static const uint8_t MENU_ITEM_COUNT = SETTINGS_ITEM + 1;
   static const uint8_t MENU_VISIBLE_ITEM_COUNT = 4;
   static const uint8_t MENU_LIST_START_Y = 24;
-  static const uint8_t MENU_ITEM_SPACING = 20;
+  static const uint8_t MENU_ROW_HEIGHT = 20;
+  static const uint8_t MENU_TWO_LINE_OFFSET = 8;
+  static const uint8_t WORK_OUT_SETTINGS_TITLE_Y = 0;
+  static const uint8_t WORK_OUT_SETTINGS_FIRST_ROW_Y = 16;
+  static const uint8_t WORK_OUT_SETTINGS_ROW_SPACING = 24;
+  static const uint8_t WORK_OUT_SETTINGS_ACTION_SPACING = 16;
   static const uint8_t SETTINGS_RAMP_ITEM = 0;
   static const uint8_t SETTINGS_BACK_ITEM = 1;
   static const uint8_t SETTINGS_ITEM_COUNT = SETTINGS_BACK_ITEM + 1;
@@ -531,12 +543,14 @@ private:
       label = selected ? ">RUN" : " RUN";
     } else if (item == WORK_OUT_ITEM) {
       drawCenteredText(selected ? ">WORK" : " WORK", y);
-      drawCenteredText(" OUT", y + 8);
+      drawCenteredText(" OUT", y + MENU_TWO_LINE_OFFSET);
       return;
     } else if (item == DEMO_ITEM) {
       label = selected ? ">DEMO" : " DEMO";
     } else if (item == SETTINGS_ITEM) {
-      label = selected ? ">SET" : " SET";
+      drawCenteredText(selected ? ">SET" : " SET", y);
+      drawCenteredText("TING", y + MENU_TWO_LINE_OFFSET);
+      return;
     } else if (item == LOCK_ITEM) {
       label = selected ? ">LOCK" : " LOCK";
     }

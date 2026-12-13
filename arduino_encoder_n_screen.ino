@@ -118,6 +118,15 @@ void startFan() {
   escController.setEnabled(true);
 }
 
+void stopFan() {
+  enabled = false;
+  value = 22;
+  escController.setValue(value);
+  if (!escController.stopImmediately()) {
+    stopWithError(F("Failed to update DShot throttle."));
+  }
+}
+
 int workOutTargetAt(unsigned long elapsed) {
   const int throttleRange = workOutEndPercent - workOutStartPercent;
   const unsigned long profileProgress =
@@ -212,10 +221,7 @@ void loop() {
     const unsigned long elapsed = millis() - workOutStartedAt;
     if (elapsed >= workOutDurationMs) {
       workOutActive = false;
-      enabled = false;
-      value = 22;
-      escController.setValue(value);
-      escController.setEnabled(false);
+      stopFan();
       configureController.enter();
       workOutFinished = true;
       registerInput();
@@ -302,18 +308,12 @@ void loop() {
       escController.setRampRate(configureController.getRampRate());
     } else if (workOutActive) {
       workOutActive = false;
-      enabled = false;
-      value = 22;
-      escController.setValue(value);
-      escController.setEnabled(false);
+      stopFan();
       configureController.enter();
     } else if (locked) {
       refreshNeeded = true;
     } else {
-      enabled = false;
-      value = 22;
-      escController.setValue(value);
-      escController.setEnabled(false);
+      stopFan();
       configureController.enter();
     }
     refreshNeeded = true;

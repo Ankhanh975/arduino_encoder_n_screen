@@ -55,6 +55,20 @@ public:
     this->enabled = enabled;
   }
 
+  bool stopImmediately() {
+    enabled = false;
+    if (startupState != StartupState::Idle &&
+        startupState != StartupState::WaitingToReconnect &&
+        !esc.setThrottle(0, true)) {
+      return false;
+    }
+
+    currentThrottleQ16 = 0;
+    currentThrottleCommand = 0;
+    lastRampUpdateMicros = micros();
+    return true;
+  }
+
   void setValue(int value) {
     this->value = constrain(value, 0, 100);
   }
