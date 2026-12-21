@@ -339,6 +339,7 @@ void loop() {
   }
 
   if (!enabled &&
+      !configureController.getNoLock() &&
       !encoder.isButtonHeld() &&
       !displayAsleep &&
       millis() - lastInputTime >= DISPLAY_SLEEP_TIMEOUT) {

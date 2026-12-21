@@ -27,11 +27,21 @@ public:
       EEPROM.update(EEPROM_RAMP_RATE_ADDRESS, rampRate);
     }
 
+    const uint8_t storedNoLock = EEPROM.read(EEPROM_NO_LOCK_ADDRESS);
+    noLock = storedNoLock == 1;
+    if (storedNoLock > 1) {
+      EEPROM.update(EEPROM_NO_LOCK_ADDRESS, 0);
+    }
+
     invalidate();
   }
 
   uint8_t getRampRate() const {
     return rampRate;
+  }
+
+  bool getNoLock() const {
+    return noLock;
   }
 
   uint16_t getWorkOutDurationSeconds() const {
@@ -217,6 +227,9 @@ public:
         editing = false;
       } else if (selectedSettingsItem == SETTINGS_BACK_ITEM) {
         settingsMenu = false;
+      } else if (selectedSettingsItem == SETTINGS_NO_LOCK_ITEM) {
+        noLock = !noLock;
+        EEPROM.update(EEPROM_NO_LOCK_ADDRESS, noLock ? 1 : 0);
       } else {
         editValue = rampRate;
         editing = true;
@@ -348,6 +361,12 @@ public:
         selectedSettingsItem == SETTINGS_BACK_ITEM ? ">BACK" : " BACK",
         96
       );
+      drawCenteredText(
+        selectedSettingsItem == SETTINGS_NO_LOCK_ITEM
+          ? (noLock ? ">NoLK: ON" : ">NoLK: OFF")
+          : (noLock ? " NoLK: ON" : " NoLK: OFF"),
+        64
+      );
       drawCenteredText(voltage, 116);
     } else {
       drawCenteredText("MENU", 6);
@@ -389,7 +408,8 @@ private:
   static const uint8_t WORK_OUT_SETTINGS_ROW_SPACING = 24;
   static const uint8_t WORK_OUT_SETTINGS_ACTION_SPACING = 16;
   static const uint8_t SETTINGS_RAMP_ITEM = 0;
-  static const uint8_t SETTINGS_BACK_ITEM = 1;
+  static const uint8_t SETTINGS_NO_LOCK_ITEM = 1;
+  static const uint8_t SETTINGS_BACK_ITEM = 2;
   static const uint8_t SETTINGS_ITEM_COUNT = SETTINGS_BACK_ITEM + 1;
   static const uint8_t WORK_OUT_DURATION_ITEM = 0;
   static const uint8_t WORK_OUT_START_ITEM = 1;
@@ -404,9 +424,11 @@ private:
   static const uint16_t MIN_DEMO_DURATION_SECONDS = 1;
   static const uint16_t MAX_WORK_OUT_DURATION_SECONDS = 5990;
   static const int EEPROM_RAMP_RATE_ADDRESS = 2;
+  static const int EEPROM_NO_LOCK_ADDRESS = 3;
 
   SSD1306Display &display;
   uint8_t rampRate = DEFAULT_RAMP_RATE;
+  bool noLock = false;
   uint16_t workOutDurationSeconds = 340;
   uint8_t workOutStartPercent = 25;
   uint8_t workOutEndPercent = 50;
@@ -436,6 +458,7 @@ private:
   uint16_t lastDemoDurationSeconds = 0;
   uint8_t lastDemoStartPercent = 0;
   uint8_t lastDemoEndPercent = 0;
+  bool lastNoLock = false;
   uint8_t lastEditValue = 0;
   uint16_t lastEditWorkOutValue = 0;
   bool lastEditing = false;
@@ -457,6 +480,7 @@ private:
       demoDurationSeconds == lastDemoDurationSeconds &&
       demoStartPercent == lastDemoStartPercent &&
       demoEndPercent == lastDemoEndPercent &&
+      noLock == lastNoLock &&
       editValue == lastEditValue &&
       editWorkOutValue == lastEditWorkOutValue &&
       editing == lastEditing &&
@@ -479,6 +503,7 @@ private:
     lastDemoDurationSeconds = demoDurationSeconds;
     lastDemoStartPercent = demoStartPercent;
     lastDemoEndPercent = demoEndPercent;
+    lastNoLock = noLock;
     lastEditValue = editValue;
     lastEditWorkOutValue = editWorkOutValue;
     lastEditing = editing;
