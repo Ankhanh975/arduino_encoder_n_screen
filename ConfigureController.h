@@ -33,7 +33,14 @@ public:
       EEPROM.update(EEPROM_NO_LOCK_ADDRESS, 0);
     }
 
+    const uint8_t storedPeriod = EEPROM.read(EEPROM_PERIOD_ADDRESS);
+    periodUnits = storedPeriod >= MIN_PERIOD_UNITS && storedPeriod <= MAX_PERIOD_UNITS
+      ? storedPeriod : DEFAULT_PERIOD_UNITS;
     invalidate();
+  }
+
+  unsigned long getThrottlePeriodMs() const {
+    return static_cast<unsigned long>(periodUnits) * 100UL;
   }
 
   uint8_t getRampRate() const {
@@ -130,8 +137,8 @@ public:
       if (editing) {
         const int next = constrain(
           static_cast<int>(editValue) + detents,
-          MIN_RAMP_RATE,
-          MAX_RAMP_RATE
+          selectedSettingsItem == SETTINGS_PERIOD_ITEM ? MIN_PERIOD_UNITS : MIN_RAMP_RATE,
+          selectedSettingsItem == SETTINGS_PERIOD_ITEM ? MAX_PERIOD_UNITS : MAX_RAMP_RATE
         );
         if (next == editValue) {
           return false;
@@ -231,7 +238,7 @@ public:
         noLock = !noLock;
         EEPROM.update(EEPROM_NO_LOCK_ADDRESS, noLock ? 1 : 0);
       } else {
-        editValue = rampRate;
+        editValue = selectedSettingsItem == SETTINGS_PERIOD_ITEM ? periodUnits : rampRate;
         editing = true;
       }
       return Action::None;
@@ -332,40 +339,23 @@ public:
           WORK_OUT_SETTINGS_ACTION_SPACING
       );
     } else if (settingsMenu) {
-      drawCenteredText("SETUP", 6);
-      drawCenteredText(
-        selectedSettingsItem == SETTINGS_RAMP_ITEM ? ">RAMP" : " RAMP",
-        32
-      );
-      if (editing) {
-        char valueAndMaximum[7];
-        snprintf(
-          valueAndMaximum,
-          sizeof(valueAndMaximum),
-          "%u/%u",
-          static_cast<unsigned int>(editValue),
-          static_cast<unsigned int>(MAX_RAMP_RATE)
-        );
-        drawCenteredText(valueAndMaximum, 48);
-      } else {
-        char rampValue[4];
-        snprintf(
-          rampValue,
-          sizeof(rampValue),
-          "%u",
-          static_cast<unsigned int>(rampRate)
-        );
-        drawCenteredText(rampValue, 48);
-      }
+      drawCenteredText("SETUP", 0);
+      char line[20];
+      snprintf(line, sizeof(line), "%cRAMP: %u",
+        selectedSettingsItem == SETTINGS_RAMP_ITEM ? (editing ? '*' : '>') : ' ',
+        static_cast<unsigned int>(editing && selectedSettingsItem == SETTINGS_RAMP_ITEM ? editValue : rampRate));
+      drawCenteredText(line, 24);
+      snprintf(line, sizeof(line), "%cNoLK: %s",
+        selectedSettingsItem == SETTINGS_NO_LOCK_ITEM ? '>' : ' ',
+        noLock ? "ON" : "OFF");
+      drawCenteredText(line, 44);
+      snprintf(line, sizeof(line), "%cPER: %ums",
+        selectedSettingsItem == SETTINGS_PERIOD_ITEM ? (editing ? '*' : '>') : ' ',
+        static_cast<unsigned int>((editing && selectedSettingsItem == SETTINGS_PERIOD_ITEM ? editValue : periodUnits) * 100U));
+      drawCenteredText(line, 64);
       drawCenteredText(
         selectedSettingsItem == SETTINGS_BACK_ITEM ? ">BACK" : " BACK",
         96
-      );
-      drawCenteredText(
-        selectedSettingsItem == SETTINGS_NO_LOCK_ITEM
-          ? (noLock ? ">NoLK: ON" : ">NoLK: OFF")
-          : (noLock ? " NoLK: ON" : " NoLK: OFF"),
-        64
       );
       drawCenteredText(voltage, 116);
     } else {
@@ -412,7 +402,8 @@ private:
   static const uint8_t WORK_OUT_SETTINGS_ACTION_SPACING = 16;
   static const uint8_t SETTINGS_RAMP_ITEM = 0;
   static const uint8_t SETTINGS_NO_LOCK_ITEM = 1;
-  static const uint8_t SETTINGS_BACK_ITEM = 2;
+  static const uint8_t SETTINGS_PERIOD_ITEM = 2;
+  static const uint8_t SETTINGS_BACK_ITEM = 3;
   static const uint8_t SETTINGS_ITEM_COUNT = SETTINGS_BACK_ITEM + 1;
   static const uint8_t WORK_OUT_DURATION_ITEM = 0;
   static const uint8_t WORK_OUT_START_ITEM = 1;
@@ -428,9 +419,14 @@ private:
   static const uint16_t MAX_WORK_OUT_DURATION_SECONDS = 5990;
   static const int EEPROM_RAMP_RATE_ADDRESS = 2;
   static const int EEPROM_NO_LOCK_ADDRESS = 3;
+  static const int EEPROM_PERIOD_ADDRESS = 4;
+  static const uint8_t MIN_PERIOD_UNITS = 1;
+  static const uint8_t MAX_PERIOD_UNITS = 50;
+  static const uint8_t DEFAULT_PERIOD_UNITS = 10;
 
   SSD1306Display &display;
   uint8_t rampRate = DEFAULT_RAMP_RATE;
+  uint8_t periodUnits = DEFAULT_PERIOD_UNITS;
   bool noLock = false;
   uint16_t workOutDurationSeconds = 340;
   uint8_t workOutStartPercent = 25;
@@ -455,6 +451,7 @@ private:
   uint8_t lastSelectedSettingsItem = 0;
   uint8_t lastSelectedWorkOutItem = 0;
   uint8_t lastRampRate = 0;
+  uint8_t lastPeriodUnits = 0;
   uint16_t lastWorkOutDurationSeconds = 0;
   uint8_t lastWorkOutStartPercent = 0;
   uint8_t lastWorkOutEndPercent = 0;
@@ -477,6 +474,7 @@ private:
       selectedSettingsItem == lastSelectedSettingsItem &&
       selectedWorkOutItem == lastSelectedWorkOutItem &&
       rampRate == lastRampRate &&
+      periodUnits == lastPeriodUnits &&
       workOutDurationSeconds == lastWorkOutDurationSeconds &&
       workOutStartPercent == lastWorkOutStartPercent &&
       workOutEndPercent == lastWorkOutEndPercent &&
@@ -500,6 +498,7 @@ private:
     lastSelectedSettingsItem = selectedSettingsItem;
     lastSelectedWorkOutItem = selectedWorkOutItem;
     lastRampRate = rampRate;
+    lastPeriodUnits = periodUnits;
     lastWorkOutDurationSeconds = workOutDurationSeconds;
     lastWorkOutStartPercent = workOutStartPercent;
     lastWorkOutEndPercent = workOutEndPercent;
@@ -517,8 +516,13 @@ private:
   }
 
   void saveValue() {
-    rampRate = editValue;
-    EEPROM.update(EEPROM_RAMP_RATE_ADDRESS, editValue);
+    if (selectedSettingsItem == SETTINGS_PERIOD_ITEM) {
+      periodUnits = editValue;
+      EEPROM.update(EEPROM_PERIOD_ADDRESS, periodUnits);
+    } else {
+      rampRate = editValue;
+      EEPROM.update(EEPROM_RAMP_RATE_ADDRESS, editValue);
+    }
   }
 
   const char *formatWorkOutDuration(uint16_t durationSeconds) {

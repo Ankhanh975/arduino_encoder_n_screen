@@ -179,6 +179,7 @@ void setup() {
   configureController.begin();
   configureController.enter();
   escController.setRampRate(configureController.getRampRate());
+  escController.setThrottlePeriodMs(configureController.getThrottlePeriodMs());
 
   Wire.begin();
   Wire.setClock(500000);
@@ -306,6 +307,7 @@ void loop() {
         escController.stopCommunication();
       }
       escController.setRampRate(configureController.getRampRate());
+      escController.setThrottlePeriodMs(configureController.getThrottlePeriodMs());
     } else if (workOutActive) {
       workOutActive = false;
       stopFan();

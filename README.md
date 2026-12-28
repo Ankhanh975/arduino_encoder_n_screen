@@ -4,6 +4,7 @@ This project is a small Arduino sketch for controlling an electronic speed contr
 
 ## Features
 
+- While enabled, the ESC output alternates between the ramped throttle and a level 2 percentage points lower, clamped at the minimum enabled throttle. At steady state this is the set value and the set value minus 2. The full cycle defaults to 1000 ms, with equal time at each level. SET → PER adjusts the full cycle from 100 to 5000 ms in 100 ms steps and saves it to EEPROM. The dashboard continues to show the set throttle.
 - Rotary encoder-based throttle control from 0 to 100
 - The OLED has three top-level modes: Menu (fan off), Running, and Lock. Startup opens the menu with RUN selected; click RUN to start the fan. A click while running stops the fan and returns to the menu. The menu list scrolls through RUN, WORK OUT, DEMO, SET, and LOCK. Select SET to open the settings subsection; click RAMP and rotate to choose a rate from 1 (slowest) to 10 (fastest), then click again to save it to EEPROM. Select NoLK and click to toggle automatic timeout locking on or off; the setting is saved to EEPROM. Select Work Out or Demo to edit its duration and start/end throttle values, then select Run; profile settings use defaults again after restart.
 - Encoder rotation decoded with pin-change interrupts on Nano pins 2 and 4; skipped intermediate states are inferred from rotation direction, and queued detents are applied before one display refresh

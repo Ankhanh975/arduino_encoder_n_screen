@@ -52,7 +52,20 @@ public:
   }
 
   void setEnabled(bool enabled) {
+    if (enabled && !this->enabled) {
+      throttlePhaseMs = 0;
+      lastPhaseUpdateMs = millis();
+    }
     this->enabled = enabled;
+  }
+
+  void setThrottlePeriodMs(unsigned long periodMs) {
+    if (periodMs == 0 || periodMs == throttlePeriodMs) {
+      return;
+    }
+    throttlePeriodMs = periodMs;
+    throttlePhaseMs = 0;
+    lastPhaseUpdateMs = millis();
   }
 
   bool stopImmediately() {
@@ -148,6 +161,16 @@ public:
       return false;
     }
 
+    int outputValue = value;
+    if (enabled) {
+      const unsigned long phaseNow = millis();
+      const unsigned long phaseElapsed = phaseNow - lastPhaseUpdateMs;
+      lastPhaseUpdateMs = phaseNow;
+      throttlePhaseMs = (throttlePhaseMs + phaseElapsed % throttlePeriodMs) % throttlePeriodMs;
+      if (throttlePhaseMs >= throttlePeriodMs / 2) {
+        outputValue = max(0, value - 2);
+      }
+    }
     const uint16_t targetThrottle = enabled
       ? map(value, 0, 100, minThrottle, maxThrottle)
       : 0;
@@ -221,10 +244,17 @@ public:
           : currentThrottleQ16 - movement;
     }
 
-    const uint16_t nextThrottleCommand =
+    uint16_t nextThrottleCommand =
       currentThrottleQ16 < dshotMinValidThrottleQ16
         ? 0
         : currentThrottleQ16 / Q16_ONE;
+    if (enabled && outputValue < value && nextThrottleCommand > minThrottle) {
+      const uint16_t reduction = targetThrottle -
+        map(outputValue, 0, 100, minThrottle, maxThrottle);
+      nextThrottleCommand = nextThrottleCommand - minThrottle > reduction
+        ? nextThrottleCommand - reduction
+        : minThrottle;
+    }
     if (nextThrottleCommand == currentThrottleCommand) {
       return true;
     }
@@ -275,6 +305,9 @@ private:
   uint32_t dshotMinValidThrottleQ16;
   StartupState startupState = StartupState::Idle;
   unsigned long startupStateStartedAt = 0;
+  unsigned long throttlePeriodMs = 1000;
+  unsigned long throttlePhaseMs = 0;
+  unsigned long lastPhaseUpdateMs = 0;
   int value = 22;
   uint32_t currentThrottleQ16 = 0;
   uint16_t currentThrottleCommand = 0;
