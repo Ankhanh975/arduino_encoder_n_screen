@@ -60,7 +60,7 @@ public:
   }
 
   void setThrottlePeriodMs(unsigned long periodMs) {
-    if (periodMs == 0 || periodMs == throttlePeriodMs) {
+    if (periodMs == throttlePeriodMs) {
       return;
     }
     throttlePeriodMs = periodMs;
@@ -162,13 +162,18 @@ public:
     }
 
     int outputValue = value;
-    if (enabled) {
+    if (enabled && throttlePeriodMs != 0) {
       const unsigned long phaseNow = millis();
       const unsigned long phaseElapsed = phaseNow - lastPhaseUpdateMs;
       lastPhaseUpdateMs = phaseNow;
-      throttlePhaseMs = (throttlePhaseMs + phaseElapsed % throttlePeriodMs) % throttlePeriodMs;
+      if (phaseElapsed != 0) {
+        const unsigned long nextPhase = throttlePhaseMs + phaseElapsed % throttlePeriodMs;
+        throttlePhaseMs = nextPhase >= throttlePeriodMs
+          ? nextPhase - throttlePeriodMs : nextPhase;
+      }
       if (throttlePhaseMs >= throttlePeriodMs / 2) {
-        outputValue = max(0, value - 2);
+        const int variation = value > 50 ? 4 : 2;
+        outputValue = max(0, value - variation);
       }
     }
     const uint16_t targetThrottle = enabled
@@ -179,69 +184,67 @@ public:
     const uint32_t now = micros();
     const uint32_t elapsed = now - lastRampUpdateMicros;
 
-    if (elapsed < RAMP_UPDATE_INTERVAL_US) {
-      return true;
-    }
+    if (elapsed >= RAMP_UPDATE_INTERVAL_US) {
+      const uint32_t elapsedSteps = elapsed / RAMP_UPDATE_INTERVAL_US;
+      lastRampUpdateMicros += elapsedSteps * RAMP_UPDATE_INTERVAL_US;
 
-    const uint32_t elapsedSteps = elapsed / RAMP_UPDATE_INTERVAL_US;
-    lastRampUpdateMicros += elapsedSteps * RAMP_UPDATE_INTERVAL_US;
+      if (enabled &&
+          currentThrottleQ16 < dshotMinValidThrottleQ16) {
+        currentThrottleQ16 = dshotMinValidThrottleQ16;
+        if (!esc.setThrottle(minThrottle, true)) {
+          return false;
+        }
 
-    if (enabled &&
-        currentThrottleQ16 < dshotMinValidThrottleQ16) {
-      currentThrottleQ16 = dshotMinValidThrottleQ16;
-      if (!esc.setThrottle(minThrottle, true)) {
-        return false;
+        currentThrottleCommand = minThrottle;
+        return true;
       }
 
-      currentThrottleCommand = minThrottle;
-      return true;
-    }
-
-    const uint32_t remaining = currentThrottleQ16 > targetThrottleQ16
-      ? currentThrottleQ16 - targetThrottleQ16
-      : targetThrottleQ16 - currentThrottleQ16;
-    const uint16_t currentThrottleValue =
-      currentThrottleQ16 / Q16_ONE;
-    const int currentValue =
-      currentThrottleValue <= minThrottle ||
-        maxThrottle <= minThrottle
-          ? 0
-          : map(
-              currentThrottleValue,
-              minThrottle,
-              maxThrottle,
-              0,
-              100
-            );
-    const int targetValue = enabled ? value : 0;
-    const int valueDistance = abs(targetValue - currentValue);
-    uint32_t effectiveRampStepQ16 = rampStepQ16;
-    if (electricalRpm >= MIN_ADAPTIVE_RAMP_ELECTRICAL_RPM) {
-      if (valueDistance >= 8) {
-        effectiveRampStepQ16 *= 2;
-      } else if (valueDistance <= 3) {
-        effectiveRampStepQ16 /= 2;
-        if (effectiveRampStepQ16 == 0) {
-          effectiveRampStepQ16 = 1;
+      const uint32_t remaining = currentThrottleQ16 > targetThrottleQ16
+        ? currentThrottleQ16 - targetThrottleQ16
+        : targetThrottleQ16 - currentThrottleQ16;
+      const uint16_t currentThrottleValue =
+        currentThrottleQ16 / Q16_ONE;
+      const int currentValue =
+        currentThrottleValue <= minThrottle ||
+          maxThrottle <= minThrottle
+            ? 0
+            : map(
+                currentThrottleValue,
+                minThrottle,
+                maxThrottle,
+                0,
+                100
+              );
+      const int targetValue = enabled ? value : 0;
+      const int valueDistance = abs(targetValue - currentValue);
+      uint32_t effectiveRampStepQ16 = rampStepQ16;
+      if (electricalRpm >= MIN_ADAPTIVE_RAMP_ELECTRICAL_RPM) {
+        if (valueDistance >= 8) {
+          effectiveRampStepQ16 *= 2;
+        } else if (valueDistance <= 3) {
+          effectiveRampStepQ16 /= 2;
+          if (effectiveRampStepQ16 == 0) {
+            effectiveRampStepQ16 = 1;
+          }
         }
       }
-    }
 
-    uint32_t stepsToTarget =
-      (remaining + effectiveRampStepQ16 - 1) / effectiveRampStepQ16;
-    const uint32_t steps = min(elapsedSteps, stepsToTarget);
-    const uint32_t movement = effectiveRampStepQ16 * steps;
+      uint32_t stepsToTarget =
+        (remaining + effectiveRampStepQ16 - 1) / effectiveRampStepQ16;
+      const uint32_t steps = min(elapsedSteps, stepsToTarget);
+      const uint32_t movement = effectiveRampStepQ16 * steps;
 
-    if (currentThrottleQ16 < targetThrottleQ16) {
-      currentThrottleQ16 =
-        movement >= remaining
-          ? targetThrottleQ16
-          : currentThrottleQ16 + movement;
-    } else if (currentThrottleQ16 > targetThrottleQ16) {
-      currentThrottleQ16 =
-        movement >= remaining
-          ? targetThrottleQ16
-          : currentThrottleQ16 - movement;
+      if (currentThrottleQ16 < targetThrottleQ16) {
+        currentThrottleQ16 =
+          movement >= remaining
+            ? targetThrottleQ16
+            : currentThrottleQ16 + movement;
+      } else if (currentThrottleQ16 > targetThrottleQ16) {
+        currentThrottleQ16 =
+          movement >= remaining
+            ? targetThrottleQ16
+            : currentThrottleQ16 - movement;
+      }
     }
 
     uint16_t nextThrottleCommand =
@@ -305,7 +308,7 @@ private:
   uint32_t dshotMinValidThrottleQ16;
   StartupState startupState = StartupState::Idle;
   unsigned long startupStateStartedAt = 0;
-  unsigned long throttlePeriodMs = 1000;
+  unsigned long throttlePeriodMs = 100;
   unsigned long throttlePhaseMs = 0;
   unsigned long lastPhaseUpdateMs = 0;
   int value = 22;

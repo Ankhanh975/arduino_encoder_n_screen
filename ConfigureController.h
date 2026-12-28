@@ -33,14 +33,21 @@ public:
       EEPROM.update(EEPROM_NO_LOCK_ADDRESS, 0);
     }
 
-    const uint8_t storedPeriod = EEPROM.read(EEPROM_PERIOD_ADDRESS);
+    uint16_t storedPeriod = 0;
+    EEPROM.get(EEPROM_PERIOD_ADDRESS, storedPeriod);
+    if ((storedPeriod & 0xff00U) == 0xff00U &&
+        (storedPeriod & 0xffU) >= 1 && (storedPeriod & 0xffU) <= 50) {
+      // Convert the previous single-byte, 100 ms setting.
+      storedPeriod = (storedPeriod & 0xffU) * 10U;
+      EEPROM.put(EEPROM_PERIOD_ADDRESS, storedPeriod);
+    }
     periodUnits = storedPeriod >= MIN_PERIOD_UNITS && storedPeriod <= MAX_PERIOD_UNITS
       ? storedPeriod : DEFAULT_PERIOD_UNITS;
     invalidate();
   }
 
   unsigned long getThrottlePeriodMs() const {
-    return static_cast<unsigned long>(periodUnits) * 100UL;
+    return static_cast<unsigned long>(periodUnits) * 10UL;
   }
 
   uint8_t getRampRate() const {
@@ -143,7 +150,7 @@ public:
         if (next == editValue) {
           return false;
         }
-        editValue = static_cast<uint8_t>(next);
+        editValue = static_cast<uint16_t>(next);
       } else {
         const int next = constrain(
           static_cast<int>(selectedSettingsItem) - detents,
@@ -253,13 +260,13 @@ public:
     } else if (selectedItem == WORK_OUT_ITEM) {
       workOutSettings = true;
       isDemoSettings = false;
-      selectedWorkOutItem = WORK_OUT_DURATION_ITEM;
+      selectedWorkOutItem = WORK_OUT_RUN_ITEM;
       editingWorkOutSettings = false;
       invalidate();
     } else if (selectedItem == DEMO_ITEM) {
       workOutSettings = true;
       isDemoSettings = true;
-      selectedWorkOutItem = WORK_OUT_DURATION_ITEM;
+      selectedWorkOutItem = WORK_OUT_RUN_ITEM;
       editingWorkOutSettings = false;
       invalidate();
     } else if (selectedItem == LOCK_ITEM) {
@@ -300,6 +307,10 @@ public:
         ),
         WORK_OUT_SETTINGS_FIRST_ROW_Y
       );
+      drawCenteredText(
+        selectedWorkOutItem == WORK_OUT_RUN_ITEM ? ">RUN" : " RUN",
+        WORK_OUT_SETTINGS_FIRST_ROW_Y + WORK_OUT_SETTINGS_ROW_SPACING
+      );
       drawWorkOutSetting(
         "FROM",
         WORK_OUT_START_ITEM,
@@ -311,7 +322,7 @@ public:
                 ? demoStartPercent
                 : workOutStartPercent)
         ),
-        WORK_OUT_SETTINGS_FIRST_ROW_Y + WORK_OUT_SETTINGS_ROW_SPACING
+        WORK_OUT_SETTINGS_FIRST_ROW_Y + 2 * WORK_OUT_SETTINGS_ROW_SPACING
       );
       drawWorkOutSetting(
         "TO",
@@ -324,11 +335,6 @@ public:
                 ? demoEndPercent
                 : workOutEndPercent)
         ),
-        WORK_OUT_SETTINGS_FIRST_ROW_Y +
-          2 * WORK_OUT_SETTINGS_ROW_SPACING
-      );
-      drawCenteredText(
-        selectedWorkOutItem == WORK_OUT_RUN_ITEM ? ">RUN" : " RUN",
         WORK_OUT_SETTINGS_FIRST_ROW_Y +
           3 * WORK_OUT_SETTINGS_ROW_SPACING
       );
@@ -349,9 +355,16 @@ public:
         selectedSettingsItem == SETTINGS_NO_LOCK_ITEM ? '>' : ' ',
         noLock ? "ON" : "OFF");
       drawCenteredText(line, 44);
-      snprintf(line, sizeof(line), "%cPER: %ums",
-        selectedSettingsItem == SETTINGS_PERIOD_ITEM ? (editing ? '*' : '>') : ' ',
-        static_cast<unsigned int>((editing && selectedSettingsItem == SETTINGS_PERIOD_ITEM ? editValue : periodUnits) * 100U));
+      const uint16_t shownPeriod = editing && selectedSettingsItem == SETTINGS_PERIOD_ITEM
+        ? editValue : periodUnits;
+      if (shownPeriod == 0) {
+        snprintf(line, sizeof(line), "%cPER: OFF",
+          selectedSettingsItem == SETTINGS_PERIOD_ITEM ? (editing ? '*' : '>') : ' ');
+      } else {
+        snprintf(line, sizeof(line), "%cPER: %ums",
+          selectedSettingsItem == SETTINGS_PERIOD_ITEM ? (editing ? '*' : '>') : ' ',
+          static_cast<unsigned int>(shownPeriod * 10U));
+      }
       drawCenteredText(line, 64);
       drawCenteredText(
         selectedSettingsItem == SETTINGS_BACK_ITEM ? ">BACK" : " BACK",
@@ -406,9 +419,9 @@ private:
   static const uint8_t SETTINGS_BACK_ITEM = 3;
   static const uint8_t SETTINGS_ITEM_COUNT = SETTINGS_BACK_ITEM + 1;
   static const uint8_t WORK_OUT_DURATION_ITEM = 0;
-  static const uint8_t WORK_OUT_START_ITEM = 1;
-  static const uint8_t WORK_OUT_END_ITEM = 2;
-  static const uint8_t WORK_OUT_RUN_ITEM = 3;
+  static const uint8_t WORK_OUT_RUN_ITEM = 1;
+  static const uint8_t WORK_OUT_START_ITEM = 2;
+  static const uint8_t WORK_OUT_END_ITEM = 3;
   static const uint8_t WORK_OUT_BACK_ITEM = 4;
   static const uint8_t WORK_OUT_ITEM_COUNT = WORK_OUT_BACK_ITEM + 1;
   static const uint8_t MIN_RAMP_RATE = 1;
@@ -420,15 +433,15 @@ private:
   static const int EEPROM_RAMP_RATE_ADDRESS = 2;
   static const int EEPROM_NO_LOCK_ADDRESS = 3;
   static const int EEPROM_PERIOD_ADDRESS = 4;
-  static const uint8_t MIN_PERIOD_UNITS = 1;
-  static const uint8_t MAX_PERIOD_UNITS = 50;
-  static const uint8_t DEFAULT_PERIOD_UNITS = 10;
+  static const uint16_t MIN_PERIOD_UNITS = 0;
+  static const uint16_t MAX_PERIOD_UNITS = 500;
+  static const uint16_t DEFAULT_PERIOD_UNITS = 10;
 
   SSD1306Display &display;
   uint8_t rampRate = DEFAULT_RAMP_RATE;
-  uint8_t periodUnits = DEFAULT_PERIOD_UNITS;
+  uint16_t periodUnits = DEFAULT_PERIOD_UNITS;
   bool noLock = false;
-  uint16_t workOutDurationSeconds = 340;
+  uint16_t workOutDurationSeconds = 420;
   uint8_t workOutStartPercent = 25;
   uint8_t workOutEndPercent = 50;
   uint16_t demoDurationSeconds = 15;
@@ -437,7 +450,7 @@ private:
   uint8_t selectedItem = 0;
   uint8_t selectedSettingsItem = SETTINGS_RAMP_ITEM;
   uint8_t selectedWorkOutItem = 0;
-  uint8_t editValue = 0;
+  uint16_t editValue = 0;
   uint16_t editWorkOutValue = 0;
   bool isActive = false;
   bool editing = false;
@@ -451,7 +464,7 @@ private:
   uint8_t lastSelectedSettingsItem = 0;
   uint8_t lastSelectedWorkOutItem = 0;
   uint8_t lastRampRate = 0;
-  uint8_t lastPeriodUnits = 0;
+  uint16_t lastPeriodUnits = 0;
   uint16_t lastWorkOutDurationSeconds = 0;
   uint8_t lastWorkOutStartPercent = 0;
   uint8_t lastWorkOutEndPercent = 0;
@@ -459,7 +472,7 @@ private:
   uint8_t lastDemoStartPercent = 0;
   uint8_t lastDemoEndPercent = 0;
   bool lastNoLock = false;
-  uint8_t lastEditValue = 0;
+  uint16_t lastEditValue = 0;
   uint16_t lastEditWorkOutValue = 0;
   bool lastEditing = false;
   bool lastSettingsMenu = false;
@@ -518,7 +531,7 @@ private:
   void saveValue() {
     if (selectedSettingsItem == SETTINGS_PERIOD_ITEM) {
       periodUnits = editValue;
-      EEPROM.update(EEPROM_PERIOD_ADDRESS, periodUnits);
+      EEPROM.put(EEPROM_PERIOD_ADDRESS, periodUnits);
     } else {
       rampRate = editValue;
       EEPROM.update(EEPROM_RAMP_RATE_ADDRESS, editValue);
