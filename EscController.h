@@ -162,7 +162,7 @@ public:
     }
 
     int outputValue = value;
-    if (enabled && throttlePeriodMs != 0) {
+    if (enabled && throttlePeriodMs != 0 && value >= 35 && value <= 75) {
       const unsigned long phaseNow = millis();
       const unsigned long phaseElapsed = phaseNow - lastPhaseUpdateMs;
       lastPhaseUpdateMs = phaseNow;
@@ -177,6 +177,9 @@ public:
       } else if (quarter == 2) {
         outputValue = max(0, value - 1);
       }
+    } else {
+      throttlePhaseMs = 0;
+      lastPhaseUpdateMs = millis();
     }
     const uint16_t targetThrottle = enabled
       ? map(value, 0, 100, minThrottle, maxThrottle)
