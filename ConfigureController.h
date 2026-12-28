@@ -374,12 +374,14 @@ public:
         selectedItem >= MENU_VISIBLE_ITEM_COUNT
           ? selectedItem - MENU_VISIBLE_ITEM_COUNT + 1
           : 0;
+      int16_t itemY = MENU_LIST_START_Y;
       for (uint8_t row = 0; row < MENU_VISIBLE_ITEM_COUNT; ++row) {
         const uint8_t item = firstVisibleItem + row;
         if (item >= MENU_ITEM_COUNT) {
           break;
         }
-        drawMenuItem(item, MENU_LIST_START_Y + row * MENU_ROW_HEIGHT);
+        drawMenuItem(item, itemY);
+        itemY += menuItemHeight(item);
       }
       drawCenteredText(voltage, 116);
     }
@@ -401,8 +403,9 @@ private:
   static const uint8_t MENU_ITEM_COUNT = SETTINGS_ITEM + 1;
   static const uint8_t MENU_VISIBLE_ITEM_COUNT = 4;
   static const uint8_t MENU_LIST_START_Y = 24;
-  static const uint8_t MENU_ROW_HEIGHT = 20;
   static const uint8_t MENU_TWO_LINE_OFFSET = 8;
+  static const uint8_t MENU_SINGLE_LINE_HEIGHT = 20;
+  static const uint8_t MENU_TWO_LINE_HEIGHT = 28;
   static const uint8_t WORK_OUT_SETTINGS_TITLE_Y = 0;
   static const uint8_t WORK_OUT_SETTINGS_FIRST_ROW_Y = 16;
   static const uint8_t WORK_OUT_SETTINGS_ROW_SPACING = 24;
@@ -580,6 +583,13 @@ private:
       label = selected ? ">LOCK" : " LOCK";
     }
     drawCenteredText(label, y);
+  }
+
+  int16_t menuItemHeight(uint8_t item) const {
+    if (item == WORK_OUT_ITEM || item == SETTINGS_ITEM) {
+      return MENU_TWO_LINE_HEIGHT;
+    }
+    return MENU_SINGLE_LINE_HEIGHT;
   }
 
   void drawCenteredText(const char *text, int16_t y) {

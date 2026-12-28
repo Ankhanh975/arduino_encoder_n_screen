@@ -525,7 +525,7 @@ private:
     lastFrameConfigureMode = false;
     lastFrameWorkOutActive = workOutActive;
   }
-
+ 
   void drawLockScreen() {
     if (hasRenderedFrame && lastFrameLocked) {
       return;
