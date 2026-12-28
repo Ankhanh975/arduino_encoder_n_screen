@@ -171,9 +171,11 @@ public:
         throttlePhaseMs = nextPhase >= throttlePeriodMs
           ? nextPhase - throttlePeriodMs : nextPhase;
       }
-      if (throttlePhaseMs >= throttlePeriodMs / 2) {
-        const int variation = value > 50 ? 4 : 2;
-        outputValue = max(0, value - variation);
+      const unsigned long quarter = throttlePhaseMs * 4UL / throttlePeriodMs;
+      if (quarter == 0) {
+        outputValue = min(100, value + 1);
+      } else if (quarter == 2) {
+        outputValue = max(0, value - 1);
       }
     }
     const uint16_t targetThrottle = enabled
@@ -251,12 +253,12 @@ public:
       currentThrottleQ16 < dshotMinValidThrottleQ16
         ? 0
         : currentThrottleQ16 / Q16_ONE;
-    if (enabled && outputValue < value && nextThrottleCommand > minThrottle) {
-      const uint16_t reduction = targetThrottle -
-        map(outputValue, 0, 100, minThrottle, maxThrottle);
-      nextThrottleCommand = nextThrottleCommand - minThrottle > reduction
-        ? nextThrottleCommand - reduction
-        : minThrottle;
+    if (enabled && outputValue != value && nextThrottleCommand >= minThrottle) {
+      const long adjustment =
+        map(outputValue, 0, 100, minThrottle, maxThrottle) - targetThrottle;
+      const long adjustedCommand = static_cast<long>(nextThrottleCommand) + adjustment;
+      nextThrottleCommand = constrain(adjustedCommand,
+        static_cast<long>(minThrottle), static_cast<long>(maxThrottle));
     }
     if (nextThrottleCommand == currentThrottleCommand) {
       return true;

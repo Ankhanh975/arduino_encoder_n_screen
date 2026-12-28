@@ -294,6 +294,10 @@ public:
         isDemoSettings ? "DEMO" : "WORK",
         WORK_OUT_SETTINGS_TITLE_Y
       );
+      drawCenteredText(
+        selectedWorkOutItem == WORK_OUT_RUN_ITEM ? ">RUN" : " RUN",
+        WORK_OUT_SETTINGS_FIRST_ROW_Y
+      );
       drawWorkOutSetting(
         "TIME",
         WORK_OUT_DURATION_ITEM,
@@ -305,10 +309,6 @@ public:
                 ? demoDurationSeconds
                 : workOutDurationSeconds)
         ),
-        WORK_OUT_SETTINGS_FIRST_ROW_Y
-      );
-      drawCenteredText(
-        selectedWorkOutItem == WORK_OUT_RUN_ITEM ? ">RUN" : " RUN",
         WORK_OUT_SETTINGS_FIRST_ROW_Y + WORK_OUT_SETTINGS_ROW_SPACING
       );
       drawWorkOutSetting(
@@ -412,14 +412,14 @@ private:
   static const uint8_t WORK_OUT_SETTINGS_TITLE_Y = 0;
   static const uint8_t WORK_OUT_SETTINGS_FIRST_ROW_Y = 16;
   static const uint8_t WORK_OUT_SETTINGS_ROW_SPACING = 24;
-  static const uint8_t WORK_OUT_SETTINGS_ACTION_SPACING = 16;
+  static const uint8_t WORK_OUT_SETTINGS_ACTION_SPACING = 28;
   static const uint8_t SETTINGS_RAMP_ITEM = 0;
   static const uint8_t SETTINGS_NO_LOCK_ITEM = 1;
   static const uint8_t SETTINGS_PERIOD_ITEM = 2;
   static const uint8_t SETTINGS_BACK_ITEM = 3;
   static const uint8_t SETTINGS_ITEM_COUNT = SETTINGS_BACK_ITEM + 1;
-  static const uint8_t WORK_OUT_DURATION_ITEM = 0;
-  static const uint8_t WORK_OUT_RUN_ITEM = 1;
+  static const uint8_t WORK_OUT_RUN_ITEM = 0;
+  static const uint8_t WORK_OUT_DURATION_ITEM = 1;
   static const uint8_t WORK_OUT_START_ITEM = 2;
   static const uint8_t WORK_OUT_END_ITEM = 3;
   static const uint8_t WORK_OUT_BACK_ITEM = 4;
