@@ -161,8 +161,8 @@ public:
       return false;
     }
 
-    int outputValue = value;
-    if (enabled && throttlePeriodMs != 0 && value >= 35 && value <= 75) {
+    long modulation = 0;
+    if (enabled && throttlePeriodMs != 0) {
       const unsigned long phaseNow = millis();
       const unsigned long phaseElapsed = phaseNow - lastPhaseUpdateMs;
       lastPhaseUpdateMs = phaseNow;
@@ -171,12 +171,12 @@ public:
         throttlePhaseMs = nextPhase >= throttlePeriodMs
           ? nextPhase - throttlePeriodMs : nextPhase;
       }
-      const unsigned long quarter = throttlePhaseMs * 4UL / throttlePeriodMs;
-      if (quarter == 0) {
-        outputValue = min(100, value + 1);
-      } else if (quarter == 2) {
-        outputValue = max(0, value - 1);
-      }
+      const uint16_t phase = throttlePhaseMs * 1024UL / throttlePeriodMs;
+      const long scaled = static_cast<long>(maxThrottle - minThrottle) * triangleAt(phase);
+      const long divisor = 400L * 1024L;
+      modulation = scaled >= 0
+        ? (scaled + divisor / 2) / divisor
+        : (scaled - divisor / 2) / divisor;
     } else {
       throttlePhaseMs = 0;
       lastPhaseUpdateMs = millis();
@@ -256,10 +256,8 @@ public:
       currentThrottleQ16 < dshotMinValidThrottleQ16
         ? 0
         : currentThrottleQ16 / Q16_ONE;
-    if (enabled && outputValue != value && nextThrottleCommand >= minThrottle) {
-      const long adjustment =
-        map(outputValue, 0, 100, minThrottle, maxThrottle) - targetThrottle;
-      const long adjustedCommand = static_cast<long>(nextThrottleCommand) + adjustment;
+    if (enabled && modulation != 0 && nextThrottleCommand >= minThrottle) {
+      const long adjustedCommand = static_cast<long>(nextThrottleCommand) + modulation;
       nextThrottleCommand = constrain(adjustedCommand,
         static_cast<long>(minThrottle), static_cast<long>(maxThrottle));
     }
@@ -283,6 +281,14 @@ public:
   }
 
 private:
+  // One cycle is 1024 phase units, with immediate reversals at the peaks.
+  static int16_t triangleAt(uint16_t phase) {
+    const int16_t position = static_cast<int16_t>(phase);
+    if (position < 256) return 4 * position;
+    if (position < 768) return 2048 - 4 * position;
+    return 4 * position - 4096;
+  }
+
   enum class StartupState : uint8_t {
     Idle,
     WaitingToReconnect,
@@ -313,7 +319,7 @@ private:
   uint32_t dshotMinValidThrottleQ16;
   StartupState startupState = StartupState::Idle;
   unsigned long startupStateStartedAt = 0;
-  unsigned long throttlePeriodMs = 100;
+  unsigned long throttlePeriodMs = 2000;
   unsigned long throttlePhaseMs = 0;
   unsigned long lastPhaseUpdateMs = 0;
   int value = 22;

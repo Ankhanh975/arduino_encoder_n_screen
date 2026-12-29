@@ -143,7 +143,7 @@ public:
     if (settingsMenu) {
       if (editing) {
         const int next = constrain(
-          static_cast<int>(editValue) + detents,
+          static_cast<int>(editValue) + detents * (selectedSettingsItem == SETTINGS_PERIOD_ITEM ? 5 : 1),
           selectedSettingsItem == SETTINGS_PERIOD_ITEM ? MIN_PERIOD_UNITS : MIN_RAMP_RATE,
           selectedSettingsItem == SETTINGS_PERIOD_ITEM ? MAX_PERIOD_UNITS : MAX_RAMP_RATE
         );
@@ -435,7 +435,7 @@ private:
   static const int EEPROM_PERIOD_ADDRESS = 4;
   static const uint16_t MIN_PERIOD_UNITS = 0;
   static const uint16_t MAX_PERIOD_UNITS = 500;
-  static const uint16_t DEFAULT_PERIOD_UNITS = 10;
+  static const uint16_t DEFAULT_PERIOD_UNITS = 200;
 
   SSD1306Display &display;
   uint8_t rampRate = DEFAULT_RAMP_RATE;
